@@ -212,7 +212,8 @@ TEST(county_looks_scars_fields_and_colour)
 	CHECK_EQ(cl_px(grass, 0, CL_PILLAGED | CK_PLAIN << 3, 0, 0, 0, 0), grass);
 	g_countyLooks = 1;                                    // light: less of it
 	CHECK(cl_thr(CL_LV->cover_r) > thr);
-	CHECK(CL_LV->grade < kClLevel[2].grade && CL_LV->fires_open == 0);
+	CHECK(CL_LV->grade == 0 && kClLevel[2].grade > 0 && CL_LV->fires_open == 0);
+	CHECK(cl_grade_at(CL_PILLAGED | CK_OPEN << 3 | 1 << 8, CL_NB_NONE, 0, 0) == 0);   // no colour over the whole county: no edge at its border
 	g_countyLooks = 2;
 }
 

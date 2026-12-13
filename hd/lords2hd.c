@@ -2212,7 +2212,7 @@ static void tiles_loaded(const char *name, void *buffer, int size)
 // - The HD ground of a county's cells is tinted when stamped (cl_tile). Ruined or pillaged: burnt scars on open land
 //   (charred hearts, a straw-coloured rim, ash), which keep clear of fields, towns, mountains and the county's edge
 //   (the scar shrinks towards them instead of being cut off), barren fields scorched, fallow ones dusty and weedy; the
-//   whole county darker, greyer and warmer (half as much when only ruined), the colour easing off over the cell next
+//   whole county, on Medium only, darker, greyer and warmer (half as much when only ruined), the colour easing off over the cell next
 //   to a county that isn't. Struggling: fields dusty and weedy. Thriving: richer crops. The scars follow a noise fixed
 //   to the map (cl_tex: a 1024-pixel texture that repeats), so they run across cells; which neighbours a cell has comes
 //   from the map's own table (cl_neighbours), not from what is on the screen, so nothing changes as the map scrolls.
@@ -2228,12 +2228,12 @@ typedef struct {
 	float cover_p, cover_r;     // share of open land scarred: pillaged, ruined
 	float dark, field, dust;    // how dark a scar's heart, a barren field's scorch, a neglected field's dust
 	float embers;               // embers per 4x4 block of a scar's heart (pillaged; ruined a third)
-	float grade;                // the county's colour (pillaged; ruined 0.4 of it)
+	float grade;                // the county's colour (pillaged; ruined 0.4 of it); 0: none
 	int fires_open, fires_field;   // per burning county: scars on fire, barren fields on fire
 } cl_level;
 static const cl_level kClLevel[3] = {
 	{ 0 },
-	{ .17f, .12f, .65f, .55f, .6f, 0, .6f, 0, 3 },          // light
+	{ .17f, .12f, .65f, .55f, .6f, 0, 0, 0, 3 },            // light: no colour over the county, its border showed as an edge
 	{ .29f, .21f, .80f, .72f, .8f, .006f, .9f, 1, 6 },   // medium
 };
 static const char *const kClName[3] = { "Off", "Light", "Medium" };
