@@ -238,6 +238,7 @@ The screenshots are hosted on the release: this repository holds no game art.
 - A tougher computer if you want one: Hard and Legendary enemy tactics (see Game fixes)
 - Blocked units find their way with a new search (A*); groups march at the pace of their slowest unit
   and gather again after a bridge, gate or gap; a catapult stops near a firing spot that's taken
+- In sieges, the computer's men fill the moat until its ram and siege towers have a way over, and those wait for it
 - Optional Modern controls (select whole groups, right-click to order, attack-move, control groups),
   in multiplayer too
 - An army bar with a card for each of your groups, a strength gauge, a report of the losses after the
@@ -637,6 +638,7 @@ with **Mod Menu**, as in Jen's Mod Manager, with the game's help below it.
 | Movement | Group lanes | On, Off | On | `GroupLanes` |
 | Movement | Waits after chokes | On, Off | On | `ChokeWait` |
 | Movement | Catapult stop | On, Off | On | `CatapultStop` |
+| Movement | Towers and rams wait | On, Off | On | `EngineWait` |
 | Movement | Mop-Up archers | On, Off | Off | `MopUpArchers` |
 | Castles | Garrison sizes | Original (150 to 600), Own sizes (the rows below; Jen's Army size wins) | Original | `OwnGarrisons` |
 | Castles | Garrison of | Wooden palisade, Motte and bailey, Norman keep, Stone castle, Royal castle | Wooden palisade | (the castle the row below sets) |

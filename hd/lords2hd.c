@@ -6321,7 +6321,7 @@ static void castle_design_check(void)
 }
 enum { M_UPSCALE, M_SCREENS, M_TILES, M_TEXT, M_WAVES, M_LIMIT, M_TUTORIAL, M_WASD, M_CYCLE, M_WIDE, M_ZOOM, M_ARMY, M_LETTERS, M_RESOUND, M_RENDERER, M_FPS, M_MINIPOP, M_ARROWS, M_WHEEL,
 	M_COUNTY, M_SEASONS, M_DARKTOWN, M_RUNASADMIN, M_ABAR, M_AGAUGE, M_AREPORT, M_BF_PATH, M_BF_GROUP, M_BF_ENGAGE, M_BF_MOPUP, M_AI,
-	M_BSKEYS, M_BCTRL, M_ASTAR, M_GSPEED, M_LANES, M_CHOKE, M_CATSTOP, M_MUARCH, M_MOREFIG, M_LSIEGE, M_GARRISON, M_GKIND, M_GMEN, M_DBG_25D, M_DBG_HG, M_CLOOKS,
+	M_BSKEYS, M_BCTRL, M_ASTAR, M_GSPEED, M_LANES, M_CHOKE, M_CATSTOP, M_ENGWAIT, M_MUARCH, M_MOREFIG, M_LSIEGE, M_GARRISON, M_GKIND, M_GMEN, M_DBG_25D, M_DBG_HG, M_CLOOKS,
 	M_AL_GOTO, M_AL_HIST, M_AL_ENEMY, M_AL_REPORT, M_AL_FOOD, M_AL_TIPFIX, M_AL_PAUSE, M_JEN, M_JEN_RATION, M_JEN_MPMSG,
 	M_JEN_FIELDS, M_JEN_PILLAGE, M_JEN_DOOR_IN, M_JEN_DOOR_OUT, M_JEN_WORK, M_JEN_MEN, M_JEN_GARRISON,
 	M_JEN_DESIGN, M_JEN_DESIGN_LAST = M_JEN_DESIGN + 4, M_JEN_SPEED, M_JEN_PLAGUE, M_JEN_POP, M_JEN_UNCAP, M_JEN_RESMUL,
@@ -6374,7 +6374,7 @@ static const int kMenuTabItems[MENU_TABS][MENU_ROWS + 1] = { // -1 ends a tab
 	{ M_RUNASADMIN, M_MODS, -1 },   // (System: kSystemNote under them)
 	{ M_AI, M_LSIEGE, M_BF_PATH, M_BF_GROUP, M_BF_ENGAGE, M_BF_MOPUP, M_ZOOM, M_WHEEL, -1 },
 	{ M_BCTRL, M_ABAR, M_AGAUGE, M_AREPORT, M_BSKEYS, M_MINIPOP, M_MOREFIG, -1 },
-	{ M_ASTAR, M_GSPEED, M_LANES, M_CHOKE, M_CATSTOP, M_MUARCH, -1 },
+	{ M_ASTAR, M_GSPEED, M_LANES, M_CHOKE, M_CATSTOP, M_ENGWAIT, M_MUARCH, -1 },
 	{ M_GARRISON, M_GKIND, M_GMEN, -1 },
 	{ -1 },   // (Controls: kHelp)
 	{ M_JEN_FIELDS, M_JEN_SPEED, M_JEN_PLAGUE, M_JEN_POP, -1 },
@@ -6633,7 +6633,7 @@ static const char *const kMenuLabel[M_COUNT] = { "Upscaling", "AI art: paintings
 	"Wheel zoom", "County map zoom-out", "Seasons: town, battles", "Darker Town Center",
 	"Run as administrator *", "Army bar", "Strength gauge", "Battle report",
 	"Improved pathfinding", "Group cohesion", "Improved engagement", "Mop-Up fix", "Enemy tactics",
-	"Battle speed keys", "Battle controls", "A* routes", "Group speed", "Group lanes", "Waits after chokes", "Catapult stop", "Mop-Up archers", "Soldiers in big battles",
+	"Battle speed keys", "Battle controls", "A* routes", "Group speed", "Group lanes", "Waits after chokes", "Catapult stop", "Towers and rams wait", "Mop-Up archers", "Soldiers in big battles",
 	"Enemy sieges need", "Garrison sizes", "Garrison of", "Its garrison", "2.5D battlefield", "High ground", "County looks",
 	"Go there on letters", "Message history", "Enemy army warning", "Enemy army reports", "Food warning", "Invasion tip fix", "Auto-pause on alerts",
 	"Jen With a B's Mods", "Food ration fix", "Multiplayer messages", "Weather wrecks fields", "Pillaging", "Inner castle door",
@@ -20152,6 +20152,21 @@ static int __cdecl h_mover(int p1)
 	return r;
 }
 
+// The battle log, once a second in a siege: where every siege engine is, where it goes, what it does (+0x31), how
+// often its group has thought, and the game's two scores (filled moat and breaches; ways in).
+static void ew_log_second(void)
+{
+	if (!*(int *)0x0053e8fc) return;
+	for (int i = 1; i < 0x51; i++) {
+		BYTE *f = FIG(i);
+		if (!f[0x2c] || f[0x12] < 7 || f[0x12] > 9) continue;
+		int g = FIG_S(i, 0x178);
+		blog("engine fig %d type %d at %d,%d to %d,%d state %d think %d | filled %d ways %d gate down %d", i, f[0x12], FIG_S(i, 0x20),
+			FIG_S(i, 0x22), FIG_S(i, 0x24), FIG_S(i, 0x26), f[0x31], g > 0 && g < 0x51 ? GRP_S(g, 0x1a) : -1, *(int *)0x00553fb0,
+			*(int *)0x0053e990, *(int *)0x00569588);
+	}
+}
+
 // The battle log, once a second: how strung out the marching groups are (the longer side of the box round each
 // group's marching units) and what the two did.
 static void gs_log_second(void)
@@ -22550,8 +22565,16 @@ static int ln_plan_group(int g, int *figs, int *pn)
 	return routed;
 }
 
+static BOOL g_fixEngineWait;   // [Game] EngineWait, see ew_plan
+static short g_ewTo[81], g_ewGroup[81];   // the cell each engine was sent to (y * 80 + x + 1; 0: none) and its group's, see ew_step
 static void __cdecl h_slot(int x, int y, int fig, int group)
 {
+	// The game gives no place on a cell marked as an engine's, its own too, so an engine sent one cell on was given the
+	// cell beside it and never got round a corner (River Island): one sent along its way goes to the very cell.
+	if (fig >= 1 && fig <= 0x50 && g_ewTo[fig] && fix_on(g_fixEngineWait) && FIG(fig)[0x12] >= 8 &&
+		group >= 1 && group <= 0x50 && g_ewGroup[group] - 1 == GRP_S(group, 0x24) * 80 + GRP_S(group, 0x22)) {
+		x = (g_ewTo[fig] - 1) % 80; y = (g_ewTo[fig] - 1) / 80;
+	}
 	// the formation step hands places out again every ~500 steps: a unit still walking its route to
 	// the same place keeps it (planned again from where it had got to, a strung-out group's units went
 	// their own ways, some round the other side of a forest)
@@ -22649,6 +22672,276 @@ static BOOL engage_chase(int me)
 		return TRUE;
 	}
 	return FALSE;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Siege towers and rams wait for a way in ([Game] EngineWait=1, single player only; U. N. Owen's siege).
+// The computer sends its ram to the gate once 8 points of moat are filled and its towers to the nearest wall in a
+// straight line at 11 (0x00553fb0: a point for each open side of every cell filled, anywhere round the castle), and
+// its men stop filling at 16. An engine is 3 x 3 cells and never asks for a route, so all three pushed back and
+// forth on the bank before the gate, and where the 16 points left no gap of three cells (Bodiam Castle) the siege
+// stood still for good. Now, on castles with a moat that can be filled:
+// - ew_plan looks for the cheapest way for a 3 x 3 engine: to the gate for a ram, to a wall it can dock at for a
+//   tower. Moat cells count as a detour of EW_MOAT steps each;
+// - an engine whose way still has moat in it stays where it is. With the way open it follows it, a straight
+//   stretch at a time; towers let a ram still on its way go first;
+// - past 16 points the computer's men go on filling, at the moat cells on that way, until it is open.
+// - where the filling gains nothing for EW_STUCK steps the engine is left to the game's own rules.
+// A castle with no moat to fill (0x00553fb0 starts at 500) and an engine with no way at all keep the game's own rules.
+// Reads game state only.
+#define EW_MOAT 12
+#define EW_THINK 200         // steps between two thinks of a computer group (the game's)
+#define EW_FIRST 11          // a tower's first think that isn't its walk to its waiting place (the game's)
+#define EW_GATE_NEAR 6       // the ram's post is within this of the map's point for it
+#define EW_FILLED (*(int *)0x00553fb0)
+#define EW_GATE_DOWN (*(int *)0x00569588)
+static BOOL g_ewOk;
+typedef void (__cdecl *ew_think_t)(void);
+static ew_think_t o_ew_tower, o_ew_ram, o_ew_fill, o_ew_gather;
+typedef struct { BOOL found; int moat, steps, gx, gy, dir; short path[6400]; } ew_way;   // path: cells, start first; dir: 0 up, 1 right, 2 down, 3 left
+static ew_way g_ewWay;
+static const signed char kEwX[4] = { 0, 1, 0, -1 }, kEwY[4] = { -1, 0, 1, 0 };
+static int g_ewLogged[81];
+#define EW_STUCK 4000        // steps of filling on with nothing gained before an engine is given up on (about 50 s)
+static int g_ewBest[81], g_ewBestAt[81];   // the fewest moat cells seen on its way, and when
+static BOOL g_ewGiven[81];                 // the men can't get to its moat (Goodrich: inside the gatehouse): the game's own rules
+
+static BOOL ew_on(void)   // a siege of a castle whose moat can be filled
+{
+	return g_ewOk && fix_on(g_fixEngineWait) && *(int *)0x0053e8fc && EW_FILLED < 400;
+}
+static BOOL ew_engine_on(int x, int y)
+{
+	for (int i = 1; i < 0x51; i++) if (FIG(i)[0x2c] && FIG(i)[0x12] >= 7 && FIG(i)[0x12] <= 9 && cheb(x, y, FIG_S(i, 0x20), FIG_S(i, 0x22)) <= 1) return TRUE;
+	return FALSE;
+}
+// The moat cells under an engine standing on x,y; -1 when it can't stand there. `off`: the engine asking, which keeps
+// off the others that stand still (0: none matter, they can move).
+static int ew_foot(int x, int y, int off)
+{
+	if (x < 1 || x > 78 || y < 1 || y > 78) return -1;
+	for (int i = 1; off && i < 0x51; i++) {
+		BYTE *f = FIG(i);
+		if (i != off && f[0x2c] && f[0x12] >= 7 && f[0x12] <= 9 && f[0x31] != 10 && f[0x31] != 2 &&
+			cheb(x, y, FIG_S(i, 0x20), FIG_S(i, 0x22)) < 3) return -1;
+	}
+	int n = 0, h = BCELL(x, y)[4];
+	for (int cy = y - 1; cy <= y + 1; cy++) for (int cx = x - 1; cx <= x + 1; cx++) {
+		BYTE *c = BCELL(cx, cy);
+		if (c[7] == 2) { n++; continue; }                                  // moat: can be filled
+		BYTE fl = c[1];
+		if ((fl & 0x80) && ew_engine_on(cx, cy)) fl &= ~0x80;              // (an engine's own cells: it can move)
+		if ((fl & (0x90 | 0x40 | 0x20)) || abs(c[4] - h) > 1) return -1;
+	}
+	return n;
+}
+// The side on which an engine on x,y has what it came for (0 to 3), else -1: for a ram the gate or the drawbridge on
+// the three cells before it (FUN_00490fa2 gives 6 there), for a tower a wall to dock at (FUN_00491492).
+static int ew_post(int type, int x, int y, int px, int py)
+{
+	if (type == 9 && cheb(x, y, px, py) > EW_GATE_NEAR) return -1;
+	for (int d = 0; d < 4; d++) {
+		int fx = x + 2 * kEwX[d], fy = y + 2 * kEwY[d];
+		if (fx < 1 || fx > 78 || fy < 1 || fy > 78) continue;
+		if (type == 8) {
+			if (BCELL(fx, fy)[7] == 4 && BCELL(fx, fy)[4] == 2 && BCELL(x + kEwX[d], y + kEwY[d])[4] != 1) return d;
+			continue;
+		}
+		int hit = 0;
+		for (int k = -1; k <= 1 && hit >= 0; k++) {
+			BYTE fl = BCELL(fx + k * kEwY[d], fy + k * kEwX[d])[1];
+			if (fl & 0x90) hit = -1; else if (fl & (0x40 | 0x20)) hit = 1;
+		}
+		if (hit > 0) return d;
+	}
+	return -1;
+}
+// The cheapest way for engine me into *w: Dijkstra, the costs in a ring of buckets (one step costs 1 to 1 + 9 * EW_MOAT).
+static void ew_plan(int me, int off, ew_way *w)
+{
+	enum { RING = 128 };
+	static int cost[6400], next[6400], head[RING];
+	static short from[6400], foot[6400];
+	int type = FIG(me)[0x12], x0 = FIG_S(me, 0x20), y0 = FIG_S(me, 0x22);
+	int v = *(int *)0x0056d6b0, px = 0, py = 0;
+	w->found = FALSE; w->moat = w->steps = 0;
+	if (x0 < 1 || x0 > 78 || y0 < 1 || y0 > 78 || v < 0 || v > 3) return;
+	if (type == 9) { px = *(int *)(0x0055cd90 + v * 8 + 2 * 0x20); py = *(int *)(0x0055cd94 + v * 8 + 2 * 0x20); }   // (as FUN_0048bcfb(2))
+	for (int i = 0; i < 6400; i++) { cost[i] = 0x7fffffff; foot[i] = -2; }
+	for (int i = 0; i < RING; i++) head[i] = -1;
+	int s = y0 * 80 + x0, left = 1, goal = -1;
+	cost[s] = 0; from[s] = -1; foot[s] = 0; next[s] = -1; head[0] = s;
+	for (int at = 0; left > 0 && goal < 0; at++) {
+		while (head[at % RING] >= 0) {
+			int u = head[at % RING];
+			head[at % RING] = next[u]; left--;
+			if (cost[u] != at) continue;                  // (reached more cheaply since)
+			int ux = u % 80, uy = u / 80, d = ew_post(type, ux, uy, px, py);
+			if (d >= 0) { goal = u; w->dir = d; break; }
+			for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) {
+				if (!dx && !dy) continue;
+				int vx = ux + dx, vy = uy + dy;
+				if (vx < 1 || vx > 78 || vy < 1 || vy > 78) continue;
+				int c = vy * 80 + vx;
+				if (foot[c] == -2) foot[c] = (short)ew_foot(vx, vy, off);
+				if (foot[c] < 0 || abs(BCELL(vx, vy)[4] - BCELL(ux, uy)[4]) > 1) continue;
+				int nc = at + 1 + EW_MOAT * foot[c];
+				if (nc >= cost[c]) continue;
+				if (cost[c] != 0x7fffffff) {              // take it out of its old bucket: a cell is in one at most
+					int *q = &head[cost[c] % RING];
+					while (*q >= 0 && *q != c) q = &next[*q];
+					if (*q == c) { *q = next[c]; left--; }
+				}
+				cost[c] = nc; from[c] = (short)u;
+				next[c] = head[nc % RING]; head[nc % RING] = c; left++;
+			}
+		}
+	}
+	if (goal < 0) return;
+	int n = 0;
+	for (int u = goal; u >= 0; u = from[u]) n++;
+	w->found = TRUE; w->steps = n - 1; w->gx = goal % 80; w->gy = goal / 80;
+	for (int u = goal, k = n - 1; u >= 0; u = from[u], k--) { w->path[k] = (short)u; w->moat += foot[u]; }
+}
+// How far along the way the engine can be sent in one order: it walks straight at its goal, so one straight stretch
+// (one direction), or any stretch whose whole box is clear for it. At the post: on past it, so that it meets the gate or wall.
+static void ew_next(const ew_way *w, int off, int *x, int *y)
+{
+	if (w->steps < 1) { *x = w->gx + 3 * kEwX[w->dir]; *y = w->gy + 3 * kEwY[w->dir]; return; }
+	int x0 = w->path[0] % 80, y0 = w->path[0] / 80, best = 1;
+	BOOL straight = TRUE;
+	int sx = w->path[1] % 80 - x0, sy = w->path[1] / 80 - y0;
+	for (int k = 2; k <= w->steps && k <= 20; k++) {
+		int cx = w->path[k] % 80, cy = w->path[k] / 80;
+		if (cx - w->path[k - 1] % 80 != sx || cy - w->path[k - 1] / 80 != sy) straight = FALSE;
+		BOOL ok = straight;
+		if (!ok) {
+			ok = TRUE;
+			for (int by = min(y0, cy); by <= max(y0, cy) && ok; by++) for (int bx = min(x0, cx); bx <= max(x0, cx) && ok; bx++)
+				if (ew_foot(bx, by, off) != 0) ok = FALSE;
+		}
+		if (ok) best = k;
+	}
+	*x = w->path[best] % 80; *y = w->path[best] / 80;
+	if (best == w->steps && x0 == *x && kEwX[w->dir] == 0 && straight) *y += 3 * kEwY[w->dir];   // a straight run in: no stop before it
+	else if (best == w->steps && y0 == *y && kEwY[w->dir] == 0 && straight) *x += 3 * kEwX[w->dir];
+}
+static int ew_engine(int type, int g)   // the computer's first live engine of that type (of group g; 0: of any), not shooting
+{
+	for (int i = 1; i < 0x51; i++) {
+		BYTE *f = FIG(i);
+		int fg = FIG_S(i, 0x178);
+		if (!f[0x2c] || f[0x12] != type || f[0x31] == 0x0c || f[0x31] == 2 || g_ewGiven[i] || fg < 1 || fg > 0x50) continue;
+		if (g ? fg == g : (GRP_B(fg, 0x03) && !GRP_B(fg, 0x01))) return i;
+	}
+	return 0;
+}
+static void ew_order(int g, int x, int y)
+{
+	GRP_B(g, 0x10) = 0; GRP_S(g, 0x22) = (short)x; GRP_S(g, 0x24) = (short)y;
+	(o_order ? o_order : (order_t)0x00479e90)(g, x, y, 0, 0, 0);
+}
+static void ew_log(int me, int what, const char *text)   // a line when what it does changes
+{
+	if (g_ewLogged[me] == what) return;
+	g_ewLogged[me] = what;
+	if (g_blog && g_battleLog >= 1) blog("engine wait fig %d type %d at %d,%d: %s (to %d,%d, %d steps, %d moat)", me, FIG(me)[0x12],
+		FIG_S(me, 0x20), FIG_S(me, 0x22), text, g_ewWay.gx, g_ewWay.gy, g_ewWay.steps, g_ewWay.moat);
+}
+static BOOL ew_striking(int me) { return FIG(me)[0x31] == 14; }   // a ram at work on the gate
+// One engine group's step of the computer's: each engine in it goes its own way (the game's order is one place for the
+// group, the others beside it: on Bodiam the second tower stood in the first one's way). TRUE: done here, FALSE: the
+// game's own rules.
+static BOOL ew_step(int type)
+{
+	int g = *(int *)0x00568458, own[80], n = 0;
+	if (!ew_on() || g < 1 || g > 0x50) return FALSE;
+	short *steps = &GRP_S(g, 0x1c), *think = &GRP_S(g, 0x1a);
+	if (type == 8 && *think < EW_FIRST) return FALSE;                // on its way to its waiting place
+	if (type == 9 && EW_GATE_DOWN) return FALSE;                     // its work is done: home
+	BOOL there = FALSE;                                              // one at the end of a stretch: no need to stand about
+	for (int i = 1; i < 0x51; i++) {
+		BYTE *f = FIG(i);
+		if (!f[0x2c] || f[0x12] != type || FIG_S(i, 0x178) != g || f[0x31] == 0x0c || f[0x31] == 2 || g_ewGiven[i]) continue;
+		if (type == 9 && ew_striking(i)) continue;
+		own[n++] = i;
+		if (f[0x31] == 0x0b && *steps >= 20 && g_ewLogged[i] == 2) there = TRUE;
+	}
+	if (!n) return FALSE;
+	if (*steps < EW_THINK - 1 && !there) { ++*steps; return TRUE; }
+	BOOL wait = FALSE, sent = FALSE;
+	int ram = type == 8 && !EW_GATE_DOWN ? ew_engine(9, 0) : 0;
+	if (ram && !ew_striking(ram)) {                                  // the ram goes first, till it is at its post
+		ew_plan(ram, 0, &g_ewWay);
+		wait = g_ewWay.found && g_ewWay.steps;
+	}
+	int ways = 0;
+	for (int k = 0; k < n; k++) {
+		int me = own[k], x, y;
+		if (wait) { ew_log(me, 1, "waits for the ram"); continue; }
+		ew_plan(me, 0, &g_ewWay);
+		if (!g_ewWay.found) { ew_log(me, 3, "no way at all"); continue; }
+		ways++;
+		if (g_ewWay.moat) { ew_log(me, 1, "waits"); continue; }
+		ew_plan(me, me, &g_ewWay);                                   // round the engines standing still
+		if (!g_ewWay.found || g_ewWay.moat) { ew_log(me, 4, "waits for the engine in its way"); continue; }
+		ew_next(&g_ewWay, me, &x, &y);
+		ew_log(me, 2, "the way is open, goes");
+		g_ewTo[me] = (short)(y * 80 + x + 1);
+		if (!sent) { ew_order(g, x, y); g_ewGroup[g] = g_ewTo[me]; sent = TRUE; }
+		// (at once, as the game hands out a place: its own search finds none in a narrow gateway and the engine stays put)
+		if (o_slot) h_slot(x, y, me, g);
+	}
+	if (!wait && !ways) return FALSE;
+	if (sent) for (int k = 0; k < n; k++) if (g_ewLogged[own[k]] != 2) {   // (the group's order isn't for those that wait)
+		g_ewTo[own[k]] = (short)(FIG_S(own[k], 0x22) * 80 + FIG_S(own[k], 0x20) + 1);
+		if (o_slot) h_slot(0, 0, own[k], g);
+	}
+	*steps = 0; if (*think < 30000) ++*think;
+	return TRUE;
+}
+// The computer's men past the game's 16 points: the current group fills the moat on the way of the ram (without one, of
+// the first tower). The first cells the engine would meet come first, spread over the groups. FALSE: the game's own rules.
+static BOOL ew_fill(void)
+{
+	int g = *(int *)0x00568458;
+	if (!ew_on() || EW_FILLED < 16 || *(int *)0x0053e990 || EW_GATE_DOWN || g < 1 || g > 0x50 || !GRP_B(g, 0x03)) return FALSE;
+	int me = ew_engine(9, 0);
+	if (!me) me = ew_engine(8, 0);
+	if (!me || ew_striking(me)) return FALSE;
+	ew_plan(me, 0, &g_ewWay);
+	if (!g_ewWay.found || !g_ewWay.moat) return FALSE;
+	if (!g_ewBestAt[me] || g_ewWay.moat < g_ewBest[me]) { g_ewBest[me] = g_ewWay.moat; g_ewBestAt[me] = g_btick; }
+	else if (g_btick - g_ewBestAt[me] > EW_STUCK) {
+		ew_log(me, 5, "the men can't get to its moat, the game's own rules");
+		g_ewGiven[me] = TRUE; g_ewTo[me] = 0;
+		return FALSE;
+	}
+	int cell[9], n = 0;
+	for (int k = 0; k <= g_ewWay.steps && !n; k++) {
+		int x = g_ewWay.path[k] % 80, y = g_ewWay.path[k] / 80;
+		for (int cy = y - 1; cy <= y + 1; cy++) for (int cx = x - 1; cx <= x + 1; cx++)
+			if (BCELL(cx, cy)[7] == 2) cell[n++] = cy * 80 + cx;
+	}
+	if (!n) return FALSE;
+	int c = cell[g % n];
+	ew_order(g, c % 80, c / 80);
+	return TRUE;
+}
+static void __cdecl h_ew_tower(void) { if (!ew_step(8)) o_ew_tower(); }
+static void __cdecl h_ew_ram(void) { if (!ew_step(9)) o_ew_ram(); }
+static void __cdecl h_ew_fill(void) { if (!ew_fill()) o_ew_fill(); }       // FUN_0048ce81: to a moat cell, past 16 points to the map's point
+static void __cdecl h_ew_gather(void) { if (!ew_fill()) o_ew_gather(); }   // FUN_0048d013: to the map's point between two goes at the moat
+static void ew_install(BOOL figLoop)
+{
+	static const BYTE kT[] = { 0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x0C }, kF[] = { 0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x04 };   // push ebp; mov ebp,esp; sub esp,n
+	static const BYTE kR[] = { 0x55, 0x8B, 0xEC, 0x53, 0x56, 0x57 };                                                  // push ebp; mov ebp,esp; push ebx/esi/edi
+	g_fixEngineWait = GetPrivateProfileIntA("Game", "EngineWait", 1, g_iniPath) != 0;
+	g_ewOk = figLoop && hook_code((BYTE *)0x0048ddc7, kT, sizeof kT, h_ew_tower, &o_ew_tower) &&
+		hook_code((BYTE *)0x0048dfbb, kR, sizeof kR, h_ew_ram, &o_ew_ram) &&
+		hook_code((BYTE *)0x0048ce81, kF, sizeof kF, h_ew_fill, &o_ew_fill) &&
+		hook_code((BYTE *)0x0048d013, kR, sizeof kR, h_ew_gather, &o_ew_gather);
+	logf_("towers and rams wait %s", !g_ewOk ? "failed" : g_fixEngineWait ? "on" : "off");
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -23521,6 +23814,7 @@ static void menu18_value(int i, char *v, int n, BOOL *restart)
 	case M_GSPEED: snprintf(v, n, "%s", menu18_onoff(g_fixGroupSpeed)); *restart = g_fixGroupSpeed && !o_mover; break;
 	case M_LANES: snprintf(v, n, "%s", menu18_onoff(g_fixGroupLanes)); *restart = g_fixGroupLanes && !o_slot; break;
 	case M_CHOKE: snprintf(v, n, "%s", menu18_onoff(g_fixChokeWait)); *restart = g_fixChokeWait && !o_mover; break;
+	case M_ENGWAIT: snprintf(v, n, "%s", menu18_onoff(g_fixEngineWait)); *restart = g_fixEngineWait && !g_ewOk; break;
 	case M_CATSTOP: snprintf(v, n, "%s", menu18_onoff(g_fixCatStop)); *restart = g_fixCatStop && !o_mover; break;
 	case M_MUARCH: snprintf(v, n, "%s", menu18_onoff(g_fixMopUpArchers)); *restart = g_fixMopUpArchers && !o_mopup; break;
 	case M_MOREFIG: snprintf(v, n, "%s", g_moreFigures ? "More" : "Original"); *restart = g_moreFigures && !o_mf_tiers; break;   // (from the next battle)
@@ -23542,6 +23836,7 @@ static void menu18_change(int i)
 	case M_GSPEED: g_fixGroupSpeed = !g_fixGroupSpeed; ini_set("Game", "GroupSpeed", g_fixGroupSpeed); break;
 	case M_LANES: g_fixGroupLanes = !g_fixGroupLanes; ini_set("Game", "GroupLanes", g_fixGroupLanes); break;
 	case M_CHOKE: g_fixChokeWait = !g_fixChokeWait; ini_set("Game", "ChokeWait", g_fixChokeWait); break;
+	case M_ENGWAIT: g_fixEngineWait = !g_fixEngineWait; ini_set("Game", "EngineWait", g_fixEngineWait); break;
 	case M_CATSTOP: g_fixCatStop = !g_fixCatStop; ini_set("Game", "CatapultStop", g_fixCatStop); break;
 	case M_MUARCH: g_fixMopUpArchers = !g_fixMopUpArchers; ini_set("Game", "MopUpArchers", g_fixMopUpArchers); break;
 	case M_MOREFIG: g_moreFigures = !g_moreFigures; ini_set("Game", "MoreFigures", g_moreFigures); break;
@@ -24122,7 +24417,8 @@ static void battle_reset(void)
 	g_ncross = 0; memset(g_asCross, 0, sizeof g_asCross); memset(g_asPhase, 0, sizeof g_asPhase); memset(g_asSince, 0, sizeof g_asSince); memset(g_asIn, 0, sizeof g_asIn);
 	memset(g_asX, 0xff, sizeof g_asX); memset(g_asY, 0xff, sizeof g_asY); memset(g_asMoved, 0, sizeof g_asMoved);
 	memset(g_fHold, 0, sizeof g_fHold); memset(g_fLogNext, 0, sizeof g_fLogNext); g_bfire = 0;
-	memset(g_fEnter, 0, sizeof g_fEnter);
+	memset(g_fEnter, 0, sizeof g_fEnter); memset(g_ewLogged, 0, sizeof g_ewLogged); memset(g_ewTo, 0, sizeof g_ewTo); memset(g_ewGroup, 0, sizeof g_ewGroup);
+	memset(g_ewBestAt, 0, sizeof g_ewBestAt); memset(g_ewGiven, 0, sizeof g_ewGiven);
 	g_aiListed = FALSE; g_aiStatsDone = FALSE;
 	// F10, Experimental: the 2.5D ground, its tilt and high ground switched between battles only
 	g_battleLight = g_b25dSet && !*(int *)0x0053e8fc; g_tilt = g_battleLight && g_tiltSet; g_highGround = g_hgHooked && g_battleLight && g_hgSet;   // (field battles: bl_check)
@@ -25086,7 +25382,7 @@ static void __cdecl h_fig_loop(void)
 		}
 	}
 	memcpy(g_snap, n, sizeof n);
-	if (g_btick - g_bsecTick >= 82) { g_bsecTick = g_btick; battle_second(n); gs_log_second(); }
+	if (g_btick - g_bsecTick >= 82) { g_bsecTick = g_btick; battle_second(n); gs_log_second(); ew_log_second(); }
 }
 
 // AI castle cap. A computer lord's building step (FUN_0049edc7(player)) starts a castle
@@ -27438,6 +27734,7 @@ static void install_game_fixes(void)
 		if (g_fixGroupSpeed || g_fixChokeWait || !mover)
 			logf_("group speed %s, choke waits %s", g_fixGroupSpeed ? "on" : "off", g_fixChokeWait ? "on" : "off");
 	}
+	ew_install(figLoop);
 	if (g_fixGroupMove) {
 		static const BYTE kSlot[] = { 0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x04 };   // push ebp; mov ebp,esp; sub esp,4
 		if (!figLoop || !hook_code((BYTE *)0x00489b8d, kSlot, sizeof kSlot, h_slot, &o_slot)) g_fixGroupMove = FALSE;
@@ -27451,6 +27748,10 @@ static void install_game_fixes(void)
 		}
 		logf_("group move fix %s", g_fixGroupMove ? "on" : "off");
 		logf_("group lanes %s", g_fixGroupLanes && g_fixGroupMove ? "on" : "off");
+	}
+	if (g_ewOk && !o_slot) {   // (without the group move fix: for the engines' exact cells alone)
+		static const BYTE kSlotEw[] = { 0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x04 };
+		g_ewOk = hook_code((BYTE *)0x00489b8d, kSlotEw, sizeof kSlotEw, h_slot, &o_slot);
 	}
 	BOOL meleeOk = FALSE;
 	if ((g_fixMopUp || g_fixEngage) && figLoop) {
