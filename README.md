@@ -238,6 +238,7 @@ The screenshots are hosted on the release: this repository holds no game art.
 - A tougher computer if you want one: Hard and Legendary enemy tactics (see Game fixes)
 - Blocked units find their way with a new search (A*); groups march at the pace of their slowest unit
   and gather again after a bridge, gate or gap; a catapult stops near a firing spot that's taken
+- In sieges, the computer's men fill the moat until its ram and siege towers have a way over, and those wait for it
 - Optional Modern controls (select whole groups, right-click to order, attack-move, control groups),
   in multiplayer too
 - An army bar with a card for each of your groups, a strength gauge, a report of the losses after the
@@ -315,8 +316,8 @@ Bugs of the original game are fixed in single player, each with its own switch u
 - **Improved engagement** (`EngageFix`): idle soldiers and archers react to enemies close by, as
   described above
 - **Hold position** (`HoldOrder`): select troops and press **H**; they fight only an enemy right
-  beside them and their archers don't step back, until you give them a new order (H again lets them
-  go). For swordsmen guarding a castle's stairs
+  beside them, during and after a fight too, and their archers don't step back, until you give them a
+  new order (H again lets them go). For swordsmen guarding a castle's stairs
 - **Slow ground** (`PathCountersFix`): the game's own route search counts slow ground in the bottom
   third of the field too. Found by the open-lords2 project. With A* routes on, it no longer matters
 - **The computer's castles** (`CastleCapFix`): a computer lord no longer starts a castle in every
@@ -637,6 +638,7 @@ with **Mod Menu**, as in Jen's Mod Manager, with the game's help below it.
 | Movement | Group lanes | On, Off | On | `GroupLanes` |
 | Movement | Waits after chokes | On, Off | On | `ChokeWait` |
 | Movement | Catapult stop | On, Off | On | `CatapultStop` |
+| Movement | Towers and rams wait | On, Off | On | `EngineWait` |
 | Movement | Mop-Up archers | On, Off | Off | `MopUpArchers` |
 | Castles | Garrison sizes | Original (150 to 600), Own sizes (the rows below; Jen's Army size wins) | Original | `OwnGarrisons` |
 | Castles | Garrison of | Wooden palisade, Motte and bailey, Norman keep, Stone castle, Royal castle | Wooden palisade | (the castle the row below sets) |
@@ -682,6 +684,7 @@ with **Mod Menu**, as in Jen's Mod Manager, with the game's help below it.
 | Alerts | Go there on letters | On (G), Off | Off | `AlertGoTo` |
 | Alerts | Message history | On (H), Off | Off | `AlertHistory` |
 | Alerts | Enemy army warning | On, Off | Off | `AlertEnemy` |
+| Alerts | Enemy army reports | On (right-click it), Off | Off | `ArmyReports` |
 | Alerts | Food warning | On (1 season left), Off | Off | `AlertFood` |
 | Alerts | Invasion tip fix | On, Off | Off | `InvasionTipFix` |
 | Alerts | Auto-pause on alerts | On (single player), Off | Off | `AlertPause` |
