@@ -286,7 +286,7 @@ static int t_panel(int i)
 	case M_MUARCH: return g_fixMopUpArchers; case M_LANES: return g_fixGroupLanes; case M_LSIEGE: return g_lsiegeSet;
 	case M_MOREFIG: return g_moreFigures;
 	case M_DBG_25D: return g_b25dSet;     case M_DBG_HG: return g_hgSet;   case M_CLOOKS: return g_countyLooks;
-	case M_AL_GOTO: return g_alGoTo;     case M_AL_HIST: return g_alHist;     case M_AL_ENEMY: return g_alEnemy;
+	case M_AL_GOTO: return g_alGoTo;     case M_AL_HIST: return g_alHist;     case M_AL_ENEMY: return g_alEnemy;     case M_AL_REPORT: return g_armyReports;
 	case M_AL_FOOD: return g_alFood;     case M_AL_TIPFIX: return g_alTipFix; case M_AL_PAUSE: return g_alPause;
 	case M_CO_VIEW: return g_coView;      case M_CO_HOVER: return g_coHover;    case M_CO_KEYS: return g_coKeys;
 	case M_JEN: return g_jenMods;         case M_JEN_RATION: return g_fixRation; case M_JEN_MPMSG: return g_mpMsgFix;

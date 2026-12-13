@@ -188,6 +188,7 @@ static BOOL g_qtyOn = TRUE;   // [Display] QuantityKeys: typed numbers and Shift
 // default): "go there" on the game's letters, a message history, two new warnings, the lost invasion tip (B101) and an
 // optional auto-pause. The code is with the alerts_* functions, after cycle_key.
 static BOOL g_alGoTo, g_alHist, g_alEnemy, g_alFood, g_alPause, g_alTipFix;
+static BOOL g_armyReports; // [Game] ArmyReports: your peasants count an enemy army in your county (rep_*)
 static void alerts_frame(void);                      // after each game frame (h_game_frame)
 static BOOL alerts_hold_steps(void);                 // auto-pause: no logic steps (h_logic_steps)
 static BOOL alerts_key(UINT msg, WPARAM vk);         // G, H, Esc and their characters (window_proc)
@@ -314,6 +315,7 @@ static void read_settings(void)
 	g_alGoTo = GetPrivateProfileIntA("Game", "AlertGoTo", 0, g_iniPath) != 0;
 	g_alHist = GetPrivateProfileIntA("Game", "AlertHistory", 0, g_iniPath) != 0;
 	g_alEnemy = GetPrivateProfileIntA("Game", "AlertEnemy", 0, g_iniPath) != 0;
+	g_armyReports = GetPrivateProfileIntA("Game", "ArmyReports", 0, g_iniPath) != 0;
 	g_alFood = GetPrivateProfileIntA("Game", "AlertFood", 0, g_iniPath) != 0;
 	g_alPause = GetPrivateProfileIntA("Game", "AlertPause", 0, g_iniPath) != 0;
 	g_alTipFix = GetPrivateProfileIntA("Game", "InvasionTipFix", 0, g_iniPath) != 0;
@@ -6320,7 +6322,7 @@ static void castle_design_check(void)
 enum { M_UPSCALE, M_SCREENS, M_TILES, M_TEXT, M_WAVES, M_LIMIT, M_TUTORIAL, M_WASD, M_CYCLE, M_WIDE, M_ZOOM, M_ARMY, M_LETTERS, M_RESOUND, M_RENDERER, M_FPS, M_MINIPOP, M_ARROWS, M_WHEEL,
 	M_COUNTY, M_SEASONS, M_DARKTOWN, M_RUNASADMIN, M_ABAR, M_AGAUGE, M_AREPORT, M_BF_PATH, M_BF_GROUP, M_BF_ENGAGE, M_BF_MOPUP, M_AI,
 	M_BSKEYS, M_BCTRL, M_ASTAR, M_GSPEED, M_LANES, M_CHOKE, M_CATSTOP, M_MUARCH, M_MOREFIG, M_LSIEGE, M_GARRISON, M_GKIND, M_GMEN, M_DBG_25D, M_DBG_HG, M_CLOOKS,
-	M_AL_GOTO, M_AL_HIST, M_AL_ENEMY, M_AL_FOOD, M_AL_TIPFIX, M_AL_PAUSE, M_JEN, M_JEN_RATION, M_JEN_MPMSG,
+	M_AL_GOTO, M_AL_HIST, M_AL_ENEMY, M_AL_REPORT, M_AL_FOOD, M_AL_TIPFIX, M_AL_PAUSE, M_JEN, M_JEN_RATION, M_JEN_MPMSG,
 	M_JEN_FIELDS, M_JEN_PILLAGE, M_JEN_DOOR_IN, M_JEN_DOOR_OUT, M_JEN_WORK, M_JEN_MEN, M_JEN_GARRISON,
 	M_JEN_DESIGN, M_JEN_DESIGN_LAST = M_JEN_DESIGN + 4, M_JEN_SPEED, M_JEN_PLAGUE, M_JEN_POP, M_JEN_UNCAP, M_JEN_RESMUL,
 	M_JEN_ARMY, M_JEN_ICONS, M_JEN_UNIT, M_JEN_STAT, M_JEN_STAT_LAST = M_JEN_STAT + UNIT_STATS - 1, M_JEN_UNIT_C, M_JEN_COST,
@@ -6383,7 +6385,7 @@ static const int kMenuTabItems[MENU_TABS][MENU_ROWS + 1] = { // -1 ends a tab
 	{ M_JEN_UNIT_C, M_JEN_COST, M_JEN_COST + 1, M_JEN_COST + 2, M_JEN_COST + 3, -1 },
 	{ M_JEN_RATION, M_JEN_MPMSG, -1 },
 	{ M_DBG_25D, M_DBG_HG, M_CLOOKS, M_QSAVE, M_BSAVE, -1 },
-	{ M_AL_GOTO, M_AL_HIST, M_AL_ENEMY, M_AL_FOOD, M_AL_TIPFIX, M_AL_PAUSE, -1 },
+	{ M_AL_GOTO, M_AL_HIST, M_AL_ENEMY, M_AL_REPORT, M_AL_FOOD, M_AL_TIPFIX, M_AL_PAUSE, -1 },
 	{ M_CO_VIEW, M_CO_HOVER, M_CO_KEYS, -1 },
 };
 // What the Jen With a B's Mods panel says under its rows about the chosen one (two lines).
@@ -6633,7 +6635,7 @@ static const char *const kMenuLabel[M_COUNT] = { "Upscaling", "AI art: paintings
 	"Improved pathfinding", "Group cohesion", "Improved engagement", "Mop-Up fix", "Enemy tactics",
 	"Battle speed keys", "Battle controls", "A* routes", "Group speed", "Group lanes", "Waits after chokes", "Catapult stop", "Mop-Up archers", "Soldiers in big battles",
 	"Enemy sieges need", "Garrison sizes", "Garrison of", "Its garrison", "2.5D battlefield", "High ground", "County looks",
-	"Go there on letters", "Message history", "Enemy army warning", "Food warning", "Invasion tip fix", "Auto-pause on alerts",
+	"Go there on letters", "Message history", "Enemy army warning", "Enemy army reports", "Food warning", "Invasion tip fix", "Auto-pause on alerts",
 	"Jen With a B's Mods", "Food ration fix", "Multiplayer messages", "Weather wrecks fields", "Pillaging", "Inner castle door",
 	"Outer castle door", "Field reclaim work", "Reclaim work a season", "Castle garrisons", "Wooden palisade", "Motte and bailey",
 	"Norman keep", "Stone castle", "Royal castle",   // (these five: kCastleKind)
@@ -13232,6 +13234,10 @@ static DWORD g_alBannerT;
 static int g_alCrossed;           // the county your army last entered that wasn't yours (FUN_004abb36): the invasion tip's
 static int g_alRead = -1;         // the ring's read index as last seen
 static BYTE g_alArmyAt[151];      // each army's county when it was last found next to yours (0: not)
+static BYTE g_repCty[151];        // (army reports) the county of yours each other lord's army stands in (0: none) ...
+static int g_repSince[151];       // ... and the season it was first found there
+typedef void (__cdecl *army_info_t)(void);
+static army_info_t o_army_info;   // FUN_0041b19d
 static BOOL g_alSeeded;           // the armies' places taken once since the reset (no warnings for what was there then)
 static int g_alYS = -1, g_alFoodYS = -1, g_alFoodWait, g_alMe;
 static RECT g_alLabel;            // the "go there" label on the letter (game coordinates) and the letter it is on
@@ -13326,6 +13332,7 @@ static void al_reset(const char *why)
 	g_alHN = 0; g_alBanner.text[0] = 0; g_alCrossed = 0; g_alLabelId = 0;
 	if (AL_HIST_OPEN) menu_toggle();
 	memset(g_alArmyAt, 0, sizeof g_alArmyAt); g_alSeeded = FALSE;
+	memset(g_repCty, 0, sizeof g_repCty);
 	g_alFoodYS = -1; g_alFoodWait = 0; g_alRead = -1;
 	if (why) logf_("alerts: history cleared (%s)", why);
 	al_view_update();
@@ -13590,6 +13597,80 @@ static void al_enemy_scan(void)
 	for (int o = 1; o <= 150; o++) if (!seen[o]) g_alArmyAt[o] = 0;
 	g_alSeeded = TRUE;
 }
+// Army reports ([Game] ArmyReports, F10 Alerts, off by default, single player only: it tells you what the game hides).
+// A player's idea: while another lord's army stands in your county, its peasants tell you what they see, and more the
+// longer it stays. The game's box for such an army (a right click, FUN_0041b19d) says only whose it is and where; the
+// report goes in a box of the same kind above it. By the seasons since it was first found in that county (counted
+// again in the next one, and from the start after a load, as nothing of it is saved):
+//   0 about how many men, 1 also which troops, 2 about how many of each, 3 and more the exact numbers.
+#define REP_FULL 3
+static int rep_stage(int army)   // -1: nothing to tell
+{
+	if (!fix_on(g_armyReports) || army < 1 || army > 150 || !g_repCty[army]) return -1;
+	int k = *(int *)0x00553240 - g_repSince[army];
+	return k < 0 ? 0 : k > REP_FULL ? REP_FULL : k;
+}
+static int rep_round(int n)   // as a peasant would count: to 50 from 100 men on, to 10 below; under 10 as they are
+{
+	return n >= 100 ? (n + 25) / 50 * 50 : n >= 10 ? (n + 5) / 10 * 10 : n;
+}
+static void rep_scan(void)
+{
+	int me = AL_ME, n = al_counties(), ys = *(int *)0x00553240;
+	if (me < 1 || me > 7 || !n) return;
+	for (int o = 1; o <= 150; o++) {
+		const BYTE *a = (const BYTE *)0x0052f0b0 + o * 0x1a4;
+		int owner = (signed char)a[0], c = a[0x10];
+		if (a[8] != 1 || owner < 1 || owner == me || c < 1 || c > n || ((const BYTE *)0x0053f9b5)[c * 0x300] != me) { g_repCty[o] = 0; continue; }
+		if (g_repCty[o] == c && g_repSince[o] <= ys) continue;
+		g_repCty[o] = (BYTE)c; g_repSince[o] = ys;
+		if (g_armyReports) logf_("army reports: army %d of lord %d first seen in your county %d, season %d", o, owner, c, ys);
+	}
+}
+static void rep_head(char *s, int n, int stage, int men)   // the report's first line
+{
+	if (stage >= REP_FULL) snprintf(s, n, "They have counted %d men:", men);
+	else if (men < 50) snprintf(s, n, "They saw fewer than 50 men%s", stage == 2 ? ". A rough count:" : stage ? ":" : ".");
+	else snprintf(s, n, "They saw about %d men%s", rep_round(men), stage == 2 ? ". A rough count:" : stage ? ":" : ".");
+}
+static void rep_draw(int army, int stage)
+{
+	typedef void (__cdecl *text_t)(const char *, int, int, void *, int);
+	typedef void (__cdecl *sprite_t)(int, int, int, int);
+	typedef void (__cdecl *names_t)(int, int, int, int, void *, int);
+	text_t text = (text_t)0x00402637;
+	void *title = (void *)0x005b2fa0, *body = (void *)0x005af8f0, *small = (void *)0x005c9a90;
+	const BYTE *o = (const BYTE *)0x0052f0b0 + army * 0x1a4;
+	int kinds = 0, k = 0;
+	for (int t = 0; t < 7; t++) kinds += *(const short *)(o + 0x16c + t * 2) + (o[0x195] == t ? o[0x196] : 0) > 0;
+	int rows = stage < 1 ? 6 : (62 + (kinds + 1) / 2 * 22 + (stage < REP_FULL ? 24 : 12) + 15) / 16;   // of 16 pixels
+	int y = 320 - rows * 16;   // it ends where the game's begins
+	char s[96];
+	((void (__cdecl *)(int, int, int, int))0x00409397)(8, y, 0x1c, rows);
+	text("Your peasants' report", 0x28, y + 14, title, 0x3f);
+	rep_head(s, sizeof s, stage, *(const int *)(o + 0x168));
+	text(s, 0x28, y + 42, body, 0x3f);
+	if (stage >= 1) for (int t = 0; t < 7; t++) {   // the troops, mercenaries with their kind, two in a row
+		int n = *(const short *)(o + 0x16c + t * 2) + (o[0x195] == t ? o[0x196] : 0);
+		if (n <= 0) continue;
+		int x = k % 2 ? 0xf0 : 0x28, ty = y + 60 + k / 2 * 22;
+		k++;
+		((sprite_t)0x0040a21a)(*(int *)0x005530c8, 0x2f + t, x, ty);
+		x += 0x20; ty += 4;
+		if (stage == 1) { ((names_t)0x0041ac3e)(2, t * 2 + 0x34, x, ty, body, 0x3f); continue; }
+		((names_t)0x0041ab67)(stage < REP_FULL ? rep_round(n) : n, t * 2 + 0x34, x, ty, body, 0x3f);
+	}
+	if (stage < REP_FULL) text("They will know more if it is still here next season.", 0x28, y + rows * 16 - 24, small, 0x3f);
+}
+static void __cdecl h_army_info(void)
+{
+	o_army_info();
+	int army = *(int *)0x0052afbc, stage;
+	rep_scan();   // (one that came in since the last look)
+	if ((stage = rep_stage(army)) < 0) return;
+	rep_draw(army, stage);
+	logf_("army reports: army %d, stage %d (since season %d, now %d)", army, stage, g_repSince[army], *(int *)0x00553240);
+}
 // Food running out, once a season: your counties whose stores last one season or less at this season's rations.
 static void al_food_check(void)
 {
@@ -13621,6 +13702,8 @@ static void alerts_frame(void)
 	static int lastYear;
 	if (ys < g_alYS || (g_alYS >= 0 && year < lastYear) || AL_ME != g_alMe) al_reset(AL_ME != g_alMe ? "another lord" : "an earlier season: a load");
 	g_alYS = ys; g_alMe = AL_ME; lastYear = year;
+	static int repTick;
+	if ((++repTick & 15) == 0 && *(int *)0x0057c8fc == 0) rep_scan();   // (kept whatever the switch: it may be turned on later)
 	if (!(g_alGoTo || g_alHist || g_alEnemy || g_alFood || g_alPause || g_alTipFix)) return;
 	if (AL_READ != g_alRead) {   // a letter taken from the ring this frame
 		BOOL first = g_alRead >= 0;
@@ -13721,9 +13804,10 @@ static void alerts_overlay_draw(HDC dc, int vw, int vh)
 // F10 rows (TAB_ALERTS).
 static void alerts_value(int i, char *v, int n)
 {
-	BOOL on = i == M_AL_GOTO ? g_alGoTo : i == M_AL_HIST ? g_alHist : i == M_AL_ENEMY ? g_alEnemy : i == M_AL_FOOD ? g_alFood
+	BOOL on = i == M_AL_GOTO ? g_alGoTo : i == M_AL_HIST ? g_alHist : i == M_AL_ENEMY ? g_alEnemy : i == M_AL_REPORT ? g_armyReports : i == M_AL_FOOD ? g_alFood
 		: i == M_AL_TIPFIX ? g_alTipFix : g_alPause;
 	snprintf(v, n, "%s", !on ? "Off" : i == M_AL_GOTO ? "On (G)" : i == M_AL_HIST ? "On (H)" : i == M_AL_FOOD ? "On (1 season left)"
+		: i == M_AL_REPORT ? o_army_info ? "On (right-click it)" : "On (unavailable)"
 		: i == M_AL_PAUSE ? "On (single player)" : i == M_AL_TIPFIX && !g_alTipHooked ? "On (unavailable)" : "On");
 }
 static void alerts_change(int i)
@@ -13732,6 +13816,7 @@ static void alerts_change(int i)
 	case M_AL_GOTO: g_alGoTo = !g_alGoTo; ini_set("Game", "AlertGoTo", g_alGoTo); break;
 	case M_AL_HIST: g_alHist = !g_alHist; ini_set("Game", "AlertHistory", g_alHist); break;
 	case M_AL_ENEMY: g_alEnemy = !g_alEnemy; ini_set("Game", "AlertEnemy", g_alEnemy); break;
+	case M_AL_REPORT: g_armyReports = !g_armyReports; ini_set("Game", "ArmyReports", g_armyReports); break;
 	case M_AL_FOOD: g_alFood = !g_alFood; ini_set("Game", "AlertFood", g_alFood); g_alFoodYS = -1; break;
 	case M_AL_TIPFIX: g_alTipFix = !g_alTipFix; ini_set("Game", "InvasionTipFix", g_alTipFix); break;
 	case M_AL_PAUSE: g_alPause = !g_alPause; ini_set("Game", "AlertPause", g_alPause); break;
@@ -13771,12 +13856,15 @@ static void alerts_install(void)
 	static const BYTE kTipPrologue[] = { 0x55, 0x8B, 0xEC, 0x53, 0x56, 0x57 };    // push ebp; mov ebp,esp; push ebx; push esi; push edi
 	static const BYTE kEnterPrologue[] = { 0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x04 };  // push ebp; mov ebp,esp; sub esp,4
 	g_alTipHooked = o_tip_update || hook_code((BYTE *)0x00476aa7, kTipPrologue, sizeof kTipPrologue, h_tip_update, &o_tip_update);
+	static const BYTE kInfoPrologue[] = { 0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x20 };   // push ebp; mov ebp,esp; sub esp,20h
+	if (!o_army_info) hook_code((BYTE *)0x0041b19d, kInfoPrologue, sizeof kInfoPrologue, h_army_info, &o_army_info);
 	if (!o_enter_county) hook_code((BYTE *)0x004abb36, kEnterPrologue, sizeof kEnterPrologue, h_enter_county, &o_enter_county);
 }
 
 // Testing (remote message 58): w = command | kind << 8, l = message | county << 16.
 //   1 post a letter (FUN_00472bc5, to you), 2 look for enemy armies and food now, 3 G, 4 H, 5 log the state,
-//   6 your army's crossing into county l (as FUN_004abb36 notes it), 7 the invasion tip's flag set (as a crossing).
+//   6 your army's crossing into county l (as FUN_004abb36 notes it), 7 the invasion tip's flag set (as a crossing),
+//   8 army reports: army <message> as if it had come <county> seasons ago; kind 1: and it gets men of every kind.
 static LRESULT alerts_remote(WPARAM wp, LPARAM lp)
 {
 	int cmd = (int)(wp & 0xff), kind = (int)(wp >> 8 & 0xff), id = (int)(lp & 0xffff), county = (int)(lp >> 16 & 0xffff);
@@ -13788,6 +13876,14 @@ static LRESULT alerts_remote(WPARAM wp, LPARAM lp)
 	case 4: if (AL_HIST_OPEN) menu_toggle(); else { alerts_key(WM_KEYDOWN, 'H'); alerts_key(WM_CHAR, 0); } break;
 	case 6: g_alCrossed = id; break;
 	case 7: AL_TIP_ARMED = 1; break;
+	case 8: if (id < 1 || id > 150) break;
+		g_repSince[id] = *(int *)0x00553240 - county;
+		if (kind == 1) {
+			BYTE *a = (BYTE *)0x0052f0b0 + id * 0x1a4;
+			static const short men[7] = { 412, 63, 137, 188, 24, 251, 7 };
+			for (int t = 0, sum = 0; t < 7; t++) { *(short *)(a + 0x16c + t * 2) = men[t]; sum += men[t]; *(int *)(a + 0x168) = sum; }
+		}
+		break;
 	}
 	logf_("alerts remote %d: letter %d kind %d county %d screen %d (under %d), label %d at %ld,%ld-%ld,%ld, banner '%s', history %s %d, hold %d, "
 		"zoom %d, view %d,%d, selected %d, crossed %d, tip armed %d shown %d", cmd, AL_MSG_ID, AL_MSG_KIND, AL_MSG_CTY, AL_SCREEN,
@@ -15438,7 +15534,7 @@ static void menu_scroll_draw(void)
 	}
 	if (g_menuTab == TAB_ALERTS) { // under its 6 rows (the last ends at y0 + 162)
 		ctext("On the county map: G goes there, H opens the history", x0, y0 + 188, MS_W, small, ink);
-		ctext("Your own counties only; auto-pause in single player only", x0, y0 + 202, MS_W, small, ink);
+		ctext("Own counties only. Reports, pause: single player only", x0, y0 + 202, MS_W, small, ink);
 	}
 	if (g_menuTab == TAB_COUNTY) { // under its 3 rows (the last ends at y0 + 117)
 		ctext("Only your own counties' figures, as the game shows them", x0, y0 + 186, MS_W, small, ink);

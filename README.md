@@ -682,6 +682,7 @@ with **Mod Menu**, as in Jen's Mod Manager, with the game's help below it.
 | Alerts | Go there on letters | On (G), Off | Off | `AlertGoTo` |
 | Alerts | Message history | On (H), Off | Off | `AlertHistory` |
 | Alerts | Enemy army warning | On, Off | Off | `AlertEnemy` |
+| Alerts | Enemy army reports | On (right-click it), Off | Off | `ArmyReports` |
 | Alerts | Food warning | On (1 season left), Off | Off | `AlertFood` |
 | Alerts | Invasion tip fix | On, Off | Off | `InvasionTipFix` |
 | Alerts | Auto-pause on alerts | On (single player), Off | Off | `AlertPause` |
