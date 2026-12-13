@@ -25,9 +25,7 @@ TEST(battle_result_scroll_held_unless_clicked)
 	CHECK_EQ(g_resultSince, 10000); CHECK_EQ(RESULT_COUNT, 0);
 	RESULT_COUNT = 5000; result_hold(15999); CHECK_EQ(RESULT_COUNT, 0);   // still under 6 s
 	*(BYTE *)0x004eac50 = 0x22; RESULT_COUNT = 300; result_hold(15000); CHECK_EQ(g_resultSince, 0);   // its video (screen 34)
-	RESULT_COUNT = 0x1389; result_video_end(300); CHECK_EQ(RESULT_COUNT, 300);   // its end: not a click
 	*(BYTE *)0x004eac50 = 0x2b; result_hold(15100); CHECK_EQ(g_resultSince, 15100); CHECK_EQ(RESULT_COUNT, 0);   // held from now
-	RESULT_COUNT = 0x1389; result_video_end(5001); CHECK_EQ(RESULT_COUNT, 0x1389);   // (already over: left)
 	g_resultSince = 10000;
 	RESULT_COUNT = 0x1389; result_hold(12000); CHECK_EQ(RESULT_COUNT, 0x1389);   // a click or a key: closes at once
 	RESULT_COUNT = 40; result_hold(16000); CHECK_EQ(RESULT_COUNT, 5001);     // 6 s gone: the scroll goes
@@ -52,6 +50,22 @@ TEST(version_shown_on_the_main_menu_and_in_f10)
 	g_menuMods = g_menuBattle = FALSE;
 	CHECK(!strcmp(menu_title(), "Lords II HD  " L2HD_VERSION));
 	*(BYTE *)0x004eac50 = screen; *(int *)0x005530f0 = panel; g_menuMods = mods; g_menuBattle = battle;
+}
+
+TEST(battle_result_video_held_on_its_last_picture)
+{
+	int was = g_resultHold; BYTE back = *(BYTE *)0x005169b0;
+	*(int *)0x00553030 = 0; *(int *)0x0057c8fc = 2; *(BYTE *)0x004eac50 = 0x22; *(BYTE *)0x005169b0 = 0x2b;
+	g_resultHold = 6; g_vidHeldSince = 0;
+	CHECK(!video_held(1000, FALSE)); CHECK_EQ(g_vidHeldSince, 0);       // playing
+	CHECK(video_held(2000, TRUE)); CHECK_EQ(g_vidHeldSince, 2000);      // its last picture: held
+	CHECK(video_held(7999, TRUE)); CHECK(!video_held(8000, TRUE));      // 6 s: it ends, and the scroll with it
+	*(BYTE *)0x004eac50 = 0x2b; CHECK(!video_held(8001, TRUE)); CHECK_EQ(g_vidHeldSince, 0);   // a click ended it
+	*(BYTE *)0x004eac50 = 0x22; *(BYTE *)0x005169b0 = 0; CHECK(!video_held(9000, TRUE));       // another video (a county taken)
+	*(BYTE *)0x005169b0 = 0x2b; g_resultHold = 0; CHECK(!video_held(9000, TRUE));              // 0: the game's own
+	g_resultHold = 6; *(int *)0x00553030 = 1; CHECK(!video_held(9000, TRUE));                  // multiplayer: the game's own
+	*(int *)0x00553030 = 0; *(int *)0x0057c8fc = 0; *(BYTE *)0x004eac50 = 0; *(BYTE *)0x005169b0 = back;
+	g_vidHeldSince = 0; g_resultHold = was;
 }
 
 TEST(hover_box_found_by_its_outline)
@@ -189,4 +203,14 @@ TEST(difficulty_help_while_its_list_is_open)
 	g_difHelp = TRUE;
 	CHECK_EQ((int)(sizeof kDifHelp / sizeof kDifHelp[0]), 7);                 // a heading, the four levels, two footnotes (battles)
 	*(int *)0x005530f0 = f0; *(int *)0x0055306c = opt; *(int *)0x0057c8fc = bf;
+}
+
+// The music's feeding: whole eighths played since the last one filled, round the end of the buffer too.
+TEST(music_feed_counts_the_eighths_played)
+{
+	CHECK_EQ(stream_behind(86400, 0, 737280, 92160), 0);       // inside the one to fill next
+	CHECK_EQ(stream_behind(92160, 0, 737280, 92160), 1);
+	CHECK_EQ(stream_behind(572164, 0, 737280, 92160), 6);      // as after a song that began where the last one stopped
+	CHECK_EQ(stream_behind(7684, 645120, 737280, 92160), 1);   // round the end
+	CHECK_EQ(stream_behind(5, 0, 0, 0), 0);                    // no buffer yet
 }

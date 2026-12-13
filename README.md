@@ -639,6 +639,7 @@ with **Mod Menu**, as in Jen's Mod Manager, with the game's help below it.
 | Movement | Waits after chokes | On, Off | On | `ChokeWait` |
 | Movement | Catapult stop | On, Off | On | `CatapultStop` |
 | Movement | Towers and rams wait | On, Off | On | `EngineWait` |
+| Movement | Mud in filled moats | On, Off | On | `MoatMud` |
 | Movement | Mop-Up archers | On, Off | Off | `MopUpArchers` |
 | Castles | Garrison sizes | Original (150 to 600), Own sizes (the rows below; Jen's Army size wins) | Original | `OwnGarrisons` |
 | Castles | Garrison of | Wooden palisade, Motte and bailey, Norman keep, Stone castle, Royal castle | Wooden palisade | (the castle the row below sets) |
@@ -697,7 +698,7 @@ battlefield shapes the ground from the map and lights it by the sun; it needs Ba
 damage, and on Legendary shots down do more; Legendary's computer also holds hills, its archers on top. County looks
 (the county map, at once; Light or Medium): your ruined counties look it, with burnt scars on open land, scorched and
 neglected fields (on Medium the whole county darker and greyer too); struggling ones have dusty, weedy fields, and happy ones richer
-crops. Any county another lord's army stands in (yours included, in someone else's county) is worse still. One of your
+crops. Any county with another lord's army in it (yours included, in someone else's county) and a third of its fields wrecked is worse still; an army that only stands there changes nothing. One of your
 counties both pillaged and with its happiness under 25 burns: up to six of its burnt fields (three on Light; on Medium
 a scar too), small fires that catch, burn a while and die down somewhere else on the charred ground. Towns don't burn,
 and there is no smoke.

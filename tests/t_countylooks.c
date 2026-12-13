@@ -75,9 +75,13 @@ TEST(county_looks_never_read_another_lords_happiness)
 	CHECK_EQ(g_clLook[1], CL_NORMAL);
 }
 
+static void t_cl_table(void);
+static int t_cl_rec(int c, int r);
 TEST(county_looks_pillaged_by_another_lords_army_or_a_burning_industry)
 {
 	t_cl_world();
+	t_cl_table();
+	for (int c = 6; c <= 8; c++) ((BYTE *)0x00522f90)[t_cl_rec(c, 18) + 1] = 0x20;   // county 1's fields, all barren
 	CL_OBJ(1, 0) = 2; CL_OBJ(1, 8) = 1; CL_OBJ(1, 0x10) = 1; *(int *)(0x0052f0b0 + 1 * 0x1a4 + 0x168) = 200;
 	CL_OBJ(2, 0) = 1; CL_OBJ(2, 8) = 1; CL_OBJ(2, 0x10) = 2; *(int *)(0x0052f0b0 + 2 * 0x1a4 + 0x168) = 200;   // own army at home
 	CL_OBJ(3, 0) = 1; CL_OBJ(3, 8) = 3; CL_OBJ(3, 0x10) = 3; *(int *)(0x0052f0b0 + 3 * 0x1a4 + 0x168) = 200;   // not an army
@@ -149,6 +153,31 @@ static void t_cl_table(void)
 		}
 }
 static int t_cl_rec(int c, int r) { return 0x400 + (r * 16 + c) * 8; }
+
+// An army of another lord makes a county look pillaged only once a third of its fields, two at least, are wrecked.
+TEST(county_looks_an_army_alone_ruins_nothing)
+{
+	t_cl_world();
+	t_cl_table();
+	BYTE *cells = (BYTE *)0x00522f90;
+	for (int c = 6; c <= 14; c++) { cells[t_cl_rec(c, 18) + 1] = 0x20; cells[t_cl_rec(c, 18)] = 2; }   // nine fields in use
+	CL_OBJ(1, 0) = 2; CL_OBJ(1, 8) = 1; CL_OBJ(1, 0x10) = 1; *(int *)(0x0052f0b0 + 1 * 0x1a4 + 0x168) = 200;
+	cl_update();
+	CHECK_EQ(g_clLook[1], CL_NORMAL);
+	CL_C(1, 0x0c) = 90;
+	cl_update();
+	CHECK_EQ(g_clLook[1], CL_THRIVING);
+	cells[t_cl_rec(6, 18)] = cells[t_cl_rec(7, 18)] = 0;
+	cl_update();
+	CHECK_EQ(g_clLook[1], CL_THRIVING);   // two of nine
+	cells[t_cl_rec(8, 18)] = 0x17;        // being reclaimed
+	cl_update();
+	CHECK_EQ(g_clLook[1], CL_PILLAGED);
+	*(int *)(0x0052f0b0 + 1 * 0x1a4 + 0x168) = 0;   // the army gone: not pillaged
+	cl_update();
+	CHECK_EQ(g_clLook[1], CL_THRIVING);
+	memset((void *)0x0055cea0, 0xff, 65 * 4 * 129);
+}
 
 TEST(county_looks_neighbours_come_from_the_map_table)
 {
