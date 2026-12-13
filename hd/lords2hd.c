@@ -194,6 +194,18 @@ static BOOL alerts_key(UINT msg, WPARAM vk);         // G, H, Esc and their char
 static BOOL alerts_mouse(UINT msg, int gx, int gy);  // clicks on the label, the banner, the history (game coordinates)
 static void alerts_letter_drawn(void);               // the "go there" label on the letter just drawn (draw_msg)
 static int alerts_overlay(void);                     // what the presenter draws: 0 nothing, 1 the banner, 2 the history
+// The version: build.ps1 -Version 1.9.1 (make_release passes its own) defines L2HD_VERSION_RAW; a build without it
+// says "dev". F10's title, the main menu (ver_draw), the log and the multiplayer lobby show it.
+#ifdef L2HD_VERSION_RAW
+#define ML_STR2(x) #x
+#define ML_STR(x) ML_STR2(x)
+#define L2HD_VERSION ML_STR(L2HD_VERSION_RAW)
+#else
+#define L2HD_VERSION "dev"
+#endif
+static volatile BYTE g_scrollScreen;                 // the real screen while menu_scroll_draw has 0 in 0x4eac50 (ver_on), or 0
+static BOOL ver_on(void);                            // the main menu is the picture: the patch's version in its corner (ver_draw)
+static void ver_draw(HDC dc, int vw, int vh);
 static BOOL dif_help_on(void);                       // the new game's Difficulty list is open: what each level does (dif_help_draw)
 static void dif_help_draw(HDC dc, int vw, int vh);
 static void alerts_overlay_draw(HDC dc, int vw, int vh);
@@ -6357,7 +6369,7 @@ static BOOL g_menuBattle; // the open panel is the battle settings one (F9: tabs
 #define PANEL_MODS 1
 #define PANEL_BATTLE 2
 static int menu_panel(void) { return g_menuMods ? PANEL_MODS : g_menuBattle ? PANEL_BATTLE : PANEL_HD; }
-static const char *menu_title(void) { return g_menuMods ? "Jen With a B's Mods" : g_menuBattle ? "Battle  settings" : "Lords of the Realm II HD"; }
+static const char *menu_title(void) { return g_menuMods ? "Jen With a B's Mods" : g_menuBattle ? "Battle  settings" : "Lords II HD  " L2HD_VERSION; }   // (short: the whole name and a version fill the scroll)
 static const char *const kMenuTab[MENU_TABS] = { "Display", "Performance", "Quality of life", "System", "Battles", "Battle screen",
 	"Movement", "Castles", "Controls", "Game", "Economy", "Buildings", "Units", "Unit stats", "Unit costs", "Fixes", "Experimental", "Alerts", "County map" };
 static const int kMenuTabItems[MENU_TABS][MENU_ROWS + 1] = { // -1 ends a tab
@@ -7576,10 +7588,10 @@ static BOOL gpu_present(const RECT *v, const DWORD *src, int sw, int sh)
 	tSub2 = perf_now();
 	BOOL note = bspeed_note_on();
 	int al = alerts_overlay();   // campaign alerts: 1 the banner at the top, 2 the message history (the whole picture)
-	BOOL dif = dif_help_on();
-	if (g_statsOn || note || al || dif) { // the overlay: drawn by GDI into a small bitmap, magenta where it is see-through
-		// (the battle speed's note and the alerts' banner, in the middle: the whole width; the difficulty's help: the top 2/5)
-		int ow = note || al || dif ? vw : min(vw, max(640, vw * 6 / 10)), oh = al == 2 ? vh : dif ? max(min(vh, max(120, vh / 7)), vh * 2 / 5) : min(vh, max(120, vh / 7));
+	BOOL dif = dif_help_on(), ver = ver_on();
+	if (g_statsOn || note || al || dif || ver) { // the overlay: drawn by GDI into a small bitmap, magenta where it is see-through
+		// (the battle speed's note and the alerts' banner, in the middle: the whole width; the difficulty's help: the top 2/5; the version: top right)
+		int ow = note || al || dif || ver ? vw : min(vw, max(640, vw * 6 / 10)), oh = al == 2 ? vh : dif ? max(min(vh, max(120, vh / 7)), vh * 2 / 5) : min(vh, max(120, vh / 7));
 		if (ow != g_gpu.ovlW || oh != g_gpu.ovlH) {
 			if (g_gpu.ovlDC) { DeleteDC(g_gpu.ovlDC); DeleteObject(g_gpu.ovlBmp); g_gpu.ovlDC = NULL; }
 			BITMAPINFOHEADER ob = { sizeof ob, ow, -oh, 1, 32, BI_RGB };
@@ -7594,6 +7606,7 @@ static BOOL gpu_present(const RECT *v, const DWORD *src, int sw, int sh)
 			if (note) bspeed_note_draw(g_gpu.ovlDC, vw, vh);
 			if (al) alerts_overlay_draw(g_gpu.ovlDC, vw, vh);
 			if (dif) dif_help_draw(g_gpu.ovlDC, vw, vh);
+			if (ver) ver_draw(g_gpu.ovlDC, vw, vh);
 			GdiFlush();
 			if (gpu_upload(g_gpu.ovl, g_gpu.ovlBits, ow, oh, ow)) gpu_pass(GP_KEY, g_gpu.ovlV, ow, oh, bv, v->left, v->top, ow, oh, 0);
 		}
@@ -7774,8 +7787,8 @@ static void put_picture(HDC dc, const RECT *v, const DWORD *src, int sw, int sh,
 	perf_mark(PS_COMPOSE);
 	if (g_gpuWanted && g_gpu.state >= 0 && gpu_present(v, src, sw, sh)) return;
 	int al = alerts_overlay();
-	BOOL dif = dif_help_on();
-	if (!cr && !menu && !shot && !stats && !note && !al && !ml && !dif) {
+	BOOL dif = dif_help_on(), ver = ver_on();
+	if (!cr && !menu && !shot && !stats && !note && !al && !ml && !dif && !ver) {
 		SetStretchBltMode(dc, gdiMode);
 		if (gdiMode == HALFTONE) SetBrushOrgEx(dc, 0, 0, NULL);
 		StretchDIBits(dc, v->left, v->top, vw, vh, 0, 0, sw, sh, src, (BITMAPINFO *)&bi, DIB_RGB_COLORS, SRCCOPY);
@@ -7815,6 +7828,7 @@ static void put_picture(HDC dc, const RECT *v, const DWORD *src, int sw, int sh,
 	if (note) bspeed_note_draw(g_outDC, vw, vh);
 	if (al) alerts_overlay_draw(g_outDC, vw, vh);
 	if (dif) dif_help_draw(g_outDC, vw, vh);
+	if (ver) ver_draw(g_outDC, vw, vh);
 	if (ml) ml_cpu(g_outDC, vw, vh);   // multiplayer lobby boxes and banners
 	GdiFlush();
 	if (shot && InterlockedExchange(&g_shotViewWanted, 0)) { // testing: the picture as on screen
@@ -13637,6 +13651,36 @@ static void dif_help_draw(HDC dc, int vw, int vh)
 	SelectObject(dc, o);
 	DeleteObject(f);
 }
+// The patch's version at the main menu's top right (a player asked how to tell which one they run): the front panel
+// only (screen 0x1f, 0x5530f0 = 1), not the panels behind it. On its own dark box: the graphics card's overlay is
+// see-through by one colour, so letters straight on the picture would get a coloured edge.
+// The picture is shown from another thread, maybe just as F10's scroll is drawn with the screen's number at 0: then the
+// real one counts (read again when the scroll was done meanwhile), or the label would be gone until the next picture.
+static BOOL ver_on(void)
+{
+	BYTE s = *(volatile BYTE *)0x004eac50;
+	if (!s) s = g_scrollScreen;
+	if (!s) s = *(volatile BYTE *)0x004eac50;
+	return s == 0x1f && *(int *)0x005530f0 == 1;
+}
+static void ver_draw(HDC dc, int vw, int vh)
+{
+	static const char s[] = "HD patch " L2HD_VERSION;
+	int fh = max(13, vh / 42), pad = fh / 2;
+	HFONT f = CreateFontA(-fh, 0, 0, 0, FW_NORMAL, 0, 0, 0, ANSI_CHARSET, 0, 0, ANTIALIASED_QUALITY, 0, "Georgia");
+	HGDIOBJ o = SelectObject(dc, f);
+	SIZE z;
+	GetTextExtentPoint32A(dc, s, sizeof s - 1, &z);
+	RECT b = { vw - pad - z.cx - 2 * pad, pad, vw - pad, pad + z.cy + pad };
+	HBRUSH bk = CreateSolidBrush(RGB(12, 10, 8));
+	FillRect(dc, &b, bk);
+	DeleteObject(bk);
+	SetBkMode(dc, TRANSPARENT);
+	SetTextColor(dc, RGB(200, 180, 140));
+	TextOutA(dc, b.left + pad, b.top + pad / 2, s, sizeof s - 1);
+	SelectObject(dc, o);
+	DeleteObject(f);
+}
 static void al_to_game(const RECT *v, RECT *g, int vw, int vh)   // picture -> game coordinates (client_to_game_'s map)
 {
 	g->left = g_showX - g_off + MulDiv(v->left, g_showW, vw); g->right = g_showX - g_off + MulDiv(v->right, g_showW, vw);
@@ -15285,7 +15329,7 @@ static void menu_scroll_draw(void)
 	// the lettering engraved as on the map: the game's text routine (FUN_00402637) shades it with
 	// slots 0x36 / 0x2c on screens 0x1c and 0x1f (the main menu), grey in the map's colours
 	BYTE savedScreen = *(BYTE *)0x004eac50;
-	if (savedScreen == 0x1c || savedScreen == 0x1f) *(BYTE *)0x004eac50 = 0;
+	if (savedScreen == 0x1c || savedScreen == 0x1f) { g_scrollScreen = savedScreen; *(volatile BYTE *)0x004eac50 = 0; }
 	((void (__cdecl *)(int, int, int, int))0x004093e0)(x0, y0, MS_W / 16, MS_H / 16);
 	if (g_menuHist) { // the message history (alerts, H): its own lines on the same scroll, no tabs or rows
 		for (int k = 0; k < MENU_TABS; k++) SetRectEmpty(&g_menuTabRect[k]);
@@ -15294,7 +15338,8 @@ static void menu_scroll_draw(void)
 		SetRectEmpty(&g_helpBtn[0]); SetRectEmpty(&g_helpBtn[1]);
 		al_hist_draw(x0, y0, MS_W, MS_H);
 		SetRect(&g_menuBox, x0, y0, x0 + MS_W, y0 + MS_H);
-		*(BYTE *)0x004eac50 = savedScreen;
+		*(volatile BYTE *)0x004eac50 = savedScreen;
+		g_scrollScreen = 0;
 		g_ownScroll = FALSE;
 		return;
 	}
@@ -15442,7 +15487,8 @@ static void menu_scroll_draw(void)
 	const char *keys = g_menuTab == TAB_CONTROLS ? "Arrow keys or the mouse wheel turn the page" : g_menuMods || g_menuBattle ? "Click to change; F10: the HD settings" : "Click to change, right-click to close";
 	ctext(keys, x0, y0 + MS_H - 38, MS_W, (void *)0x005cbfb0, ink); // the keys apart, in the game's fourth lettering (its battle numbers)
 	SetRect(&g_menuBox, x0, y0, x0 + MS_W, y0 + MS_H);
-	*(BYTE *)0x004eac50 = savedScreen;
+	*(volatile BYTE *)0x004eac50 = savedScreen;
+	g_scrollScreen = 0;
 	g_ownScroll = FALSE;
 }
 // before each flush (h_show_frame)
@@ -25540,15 +25586,7 @@ static void mp_rules_sync(void)
 //   - as the game starts, a banner says when it plays the original rules or Classic battle controls instead of what
 //     the host offered, and which player causes it (ml_fallback_text);
 //   - a refused join says why, and a resumed save says what the check of every player's copy found.
-// The version: build.ps1 -Version 1.9.1 (make_release passes its own) defines L2HD_VERSION_RAW; a build without it
-// says "dev". Our own code.
-#ifdef L2HD_VERSION_RAW
-#define ML_STR2(x) #x
-#define ML_STR(x) ML_STR2(x)
-#define L2HD_VERSION ML_STR(L2HD_VERSION_RAW)
-#else
-#define L2HD_VERSION "dev"
-#endif
+// (The version, L2HD_VERSION: at the top.) Our own code.
 enum { ML_SAME, ML_OTHER, ML_NOINFO, ML_UNKNOWN };   // a player's kind (lobby.c: as the host sees it)
 typedef struct { DWORD dpid, lord, kind, can, rtt_ms; int you, host; char name[32], ver[20]; } MlPlayer;   // = lobby.c's LvPlayer
 typedef struct {                                     // = lobby.c's LvLobby

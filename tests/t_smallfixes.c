@@ -40,6 +40,20 @@ TEST(battle_result_scroll_held_unless_clicked)
 	g_resultSince = 0; g_resultHold = was;
 }
 
+TEST(version_shown_on_the_main_menu_and_in_f10)
+{
+	BYTE screen = *(BYTE *)0x004eac50; int panel = *(int *)0x005530f0; BOOL mods = g_menuMods, battle = g_menuBattle;
+	*(BYTE *)0x004eac50 = 0x1f; *(int *)0x005530f0 = 1; CHECK(ver_on());     // the front panel
+	*(BYTE *)0x004eac50 = 0; CHECK(!ver_on());                               // the county map
+	g_scrollScreen = 0x1f; CHECK(ver_on()); g_scrollScreen = 0;              // F10's scroll being drawn over the menu
+	*(BYTE *)0x004eac50 = 0x1f;
+	*(int *)0x005530f0 = 4; CHECK(!ver_on());                                // a panel behind it
+	*(BYTE *)0x004eac50 = 0x13; *(int *)0x005530f0 = 1; CHECK(!ver_on());    // in a game
+	g_menuMods = g_menuBattle = FALSE;
+	CHECK(!strcmp(menu_title(), "Lords II HD  " L2HD_VERSION));
+	*(BYTE *)0x004eac50 = screen; *(int *)0x005530f0 = panel; g_menuMods = mods; g_menuBattle = battle;
+}
+
 TEST(hover_box_found_by_its_outline)
 {
 	enum { SW = 100 };
