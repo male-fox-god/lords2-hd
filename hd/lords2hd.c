@@ -2856,6 +2856,9 @@ typedef struct {
 	int dx, dy;               // a game point x, y of the normal view is at x + dx, y + dy here
 	LONG gen;                 // g_czGen when drawn
 	BOOL changed;             // its picture differs from the last one copied to the screen
+	DWORD *hd2;               // the middle level: the HD art at full size for the part it shows (cz_mid_n cells of 2 x 2), as hd
+	BOOL mid;                 // drawn for the middle level (hd2 is filled)
+	unsigned seq;             // counts the pictures that differ (cz_mid_build)
 } cz_buf;
 static cz_buf g_czB[4];
 static cz_buf *g_czDraw = &g_czB[0], *g_czPend = &g_czB[1], *g_czReady = &g_czB[2], *g_czShown = &g_czB[3];
@@ -2869,6 +2872,8 @@ static volatile LONG g_czOut;       // the player zoomed the county map out (cz_
 // A point of the zoomed-out picture as it shows (p of n, from the field's corner) -> the zoomed-out picture's own,
 // in thirds of a pixel (the middle level), or whole pixels (out).
 static int cz_src3(int p, int n) { return g_czOut == CZ_MIDDLE ? (n / 6) * 3 + 2 * p : 3 * p; }
+// How many of the zoomed-out picture's n columns (or rows) the middle level shows, from n / 6 on.
+static int cz_mid_n(int n) { return (2 * n + 2) / 3; }
 static volatile LONG g_czGen = 1;   // counts the zooms out: an older picture is not shown
 #define MAP_ZOOM_NOW() (*(int *)0x0057cb18)   // (MAP_ZOOM, below)
 static volatile LONG g_czShowing;   // the screen shows it (present)
@@ -6402,7 +6407,7 @@ static const char *menu_desc(int i, int line)
 		{ "On: an industry's output a season isn't capped at 999", "(wood, iron and stone). Single player games only" },       // M_JEN_UNCAP
 		{ "Wood, iron and stone a season times this; 2x and more", "turn Uncapped resources on. Single player games only" },   // M_JEN_RESMUL
 		{ "The most men in an army (original 1500); castle", "garrisons follow it. Single player games only" },              // M_JEN_ARMY
-		{ "On: an army's icon shows 2 and 3 men from a fifth and", "two fifths of the army size. Single player games only" },  // M_JEN_ICONS
+		{ "An army's icon shows 2 and 3 men from these shares of", "the army size (in men). Single player games only" },  // M_JEN_ICONS
 		{ "The unit the rows below change (each has its own).", "Click for the next one" },                                     // M_JEN_UNIT
 		{ "Its strength in close combat.", "Single player games only" },                                                       // US_MELEE
 		{ "How well it stands up to arrows and bolts.", "Single player games only" },                                          // US_RDEF
@@ -6591,7 +6596,9 @@ static void menu_value(int i, char *v, int n, BOOL *restart)
 	case M_JEN_RESMUL: snprintf(v, n, "%dx%s%s", g_jenResMul, g_jenResMul == 1 ? " (original)" : "", g_jeOk[JE_RESMUL] ? "" : " (unavailable)"); break;
 	case M_JEN_ARMY: snprintf(v, n, "%d%s%s", g_jenArmy, g_jenArmy == ARMY_SIZE ? " (original)" : "", g_jeOk[JE_ARMY] ? "" : " (unavailable)"); break;
 	case M_JEN_ICONS:
-		if (g_jenIcons) snprintf(v, n, "%d/5 and %d/5 (2 men from %d, 3 from %d)%s", g_jenIcons, g_jenIcons + 1, g_jenArmy * g_jenIcons / 5, g_jenArmy * (g_jenIcons + 1) / 5, g_jeOk[JE_ICONS] ? "" : " (unavailable)");
+		// (about 32 letters fit the scroll beside the labels)
+		if (g_jenIcons && g_jeOk[JE_ICONS]) snprintf(v, n, "%d/5 and %d/5 (%d and %d)", g_jenIcons, g_jenIcons + 1, g_jenArmy * g_jenIcons / 5, g_jenArmy * (g_jenIcons + 1) / 5);
+		else if (g_jenIcons) snprintf(v, n, "%d/5 and %d/5 (unavailable)", g_jenIcons, g_jenIcons + 1);
 		else snprintf(v, n, "Off (original: 300 and 600)%s", g_jeOk[JE_ICONS] ? "" : " (unavailable)");
 		break;
 	case M_JEN_UNIT: case M_JEN_UNIT_C: snprintf(v, n, "%s", kUnitName[g_unitSel]); break;
@@ -10754,6 +10761,42 @@ static void win_click(int *x, int *y)
 	else if (*x >= g_winX1 - s && *x < g_winX1) *x = g_winX1 + 1 < PANEL_X ? g_winX1 + 1 : g_winX0 - s - 1;
 }
 
+// The middle level's picture: its part of the map at the normal view's size (twice the game's pixels, the HD art
+// over them), shrunk to three quarters. Up to 1.10.0 it was the zoomed-out picture enlarged 1.5 times, which has
+// only half the art's detail: blurred beside the other two levels, whatever the sharpness (players' reports).
+// Made once for each picture and palette.
+static DWORD *g_czMid;        // cz->w x cz->h
+static size_t g_czMidCap;
+static unsigned g_czMidSeq;   // the picture it is of
+static BOOL g_czMidOk;
+static void cz_mid_build(const cz_buf *cz)
+{
+	static DWORD *one, *two, lut[256];
+	static size_t cap;
+	static BOOL wasArt;
+	int W = cz->w, H = cz->h, mw = cz_mid_n(W), mh = cz_mid_n(H), mx = W / 6, my = H / 6, pitch = g_back->pitch;
+	BOOL art = g_showTiles && g_czHdPal;
+	if (!cz->mid || !cz->hd2) { g_czMidOk = FALSE; return; }
+	if (g_czMidOk && g_czMidSeq == cz->seq && art == wasArt && !memcmp(lut, g_lut, sizeof lut)) return;
+	g_czMidOk = FALSE;
+	if (cap < (size_t)mw * mh || g_czMidCap < (size_t)W * H) {
+		free(one); free(two); free(g_czMid);
+		one = malloc((size_t)mw * mh * 4); two = malloc((size_t)mw * mh * 16); g_czMid = malloc((size_t)W * H * 4);
+		cap = one && two && g_czMid ? (size_t)mw * mh : 0;
+		g_czMidCap = cap ? (size_t)W * H : 0;
+		if (!cap) { free(one); free(two); free(g_czMid); one = two = g_czMid = NULL; return; }
+	}
+	for (int y = 0; y < mh; y++) {
+		const BYTE *s = cz->pix + (CZ_M + 24 + my + y) * pitch + CZ_M + mx;
+		for (int x = 0; x < mw; x++) one[y * mw + x] = g_lut[s[x]];
+	}
+	if (!resize_cr(one, mw, mh, mw, two, 2 * mw, 2 * mh, 2 * mw)) return;
+	if (art) for (size_t i = 0, n = (size_t)mw * mh * 4; i < n; i++) if (cz->hd2[i]) two[i] = cz->hd2[i] & 0xffffff;
+	if (!resize_cr(two, 2 * mw, 2 * mh, 2 * mw, g_czMid, W, H, W)) return;
+	memcpy(lut, g_lut, sizeof lut);
+	wasArt = art; g_czMidSeq = cz->seq; g_czMidOk = TRUE;
+}
+
 // The zoomed-out county map over the map's field of the doubled picture, at its own size: one game
 // pixel to one picture pixel, half the size of the normal view. Row Y of the picture (48 on), x0 .. x1.
 static void cz_span(const cz_buf *cz, int sw, int Y, int x0, int x1)
@@ -10764,7 +10807,11 @@ static void cz_span(const cz_buf *cz, int sw, int Y, int x0, int x1)
 	const BYTE *s = cz->pix + (CZ_M + 24 + y) * pitch + CZ_M;
 	DWORD *d = g_frame2x + Y * 2 * sw;
 	const DWORD *h = g_showTiles && g_czHdPal && cz->hd ? cz->hd + y * cz->w : NULL;
-	if (g_czOut == CZ_MIDDLE) {   // its middle two thirds, 1.5 times: each picture pixel from the four nearest
+	if (g_czOut == CZ_MIDDLE && g_czMidOk && cz->mid && g_czMidSeq == cz->seq) {   // (cz_mid_build)
+		if (x1 > x0) memcpy(d + x0, g_czMid + (size_t)y * cz->w + x0, (size_t)(x1 - x0) * 4);
+		return;
+	}
+	if (g_czOut == CZ_MIDDLE) {   // (until the middle level's own picture is drawn) its middle two thirds, 1.5 times
 		int fy = cz_src3(y, cz->h), ya = fy / 3, wy = fy % 3, yb = min(ya + 1, cz->h - 1);
 		const BYTE *sa = cz->pix + (CZ_M + 24 + ya) * pitch + CZ_M, *sb = cz->pix + (CZ_M + 24 + yb) * pitch + CZ_M;
 		const DWORD *ha = h ? cz->hd + ya * cz->w : NULL, *hb = h ? cz->hd + yb * cz->w : NULL;
@@ -10977,6 +11024,7 @@ static BOOL present(void)
 		g_czHdPal = cz_map_pal(pal);
 		scroll_overlays_catch(sx, sw);
 		if (czOn && !czOver) tip_catch(sx, sw); else g_tipW = 0;   // (the hover box: over the zoomed-out map too)
+		if (czOn && g_czOut == CZ_MIDDLE) cz_mid_build(cz);
 		if (czOver) cz_field_over(cz, sw);
 		else if (czOn) cz_field(cz, sw, czWin);
 		co_tint(sx, sw, czOn && !czOver && !czWin ? (int)(cz - g_czB) : czOn ? -2 : -1);   // the county overlay (under the army scroll)
@@ -14446,11 +14494,15 @@ static redraw_map_t o_redraw_map;
 // the end of the row above, so the limit never goes past them.
 typedef void (__cdecl *clip_x_t)(int, int);
 static clip_x_t o_clip_x;
+static BOOL g_wideRedraw;  // inside a widened map redraw (h_redraw_map)
 static BOOL g_drawingLeft; // a widened bar is being drawn: the screen's left edge is in the spare columns
 static void __cdecl h_clip_x(int left, int right)
 {
 	if (g_czPass) { o_clip_x(0, g_czClipR); return; }   // the zoomed-out map's own draw: its whole field
 	if (g_drawingLeft && left == 0) left = battle_zoom_on() ? PANEL_X - battle_map_w() : -g_extra;
+	// Letters drawn with the map (the seasons left on a siege's tent, FUN_00407f82) are clipped to the 640 columns
+	// (FUN_00402a14), so a tent in the spare columns on the left had no number.
+	else if (g_wideRedraw && left == 0) left = -g_extra;
 	o_clip_x(max(left, -g_off), right);
 }
 // FUN_0040477b(top, bottom), the same for rows: a scroll's tiles stop at row 480. The zoomed-out
@@ -15906,7 +15958,6 @@ static void __cdecl h_top_layer(void)   // FUN_00405602, the map's layer of anim
 typedef void (__cdecl *cell_t)(int);
 static cell_t o_cell_ground, o_cell_special, o_cell_special2;
 #define TILE_FRAME (*(int *)0x005c9288)
-static BOOL g_wideRedraw; // inside a widened map redraw (h_redraw_map)
 static void __cdecl h_cell_ground(int mode)
 {
 	int x = BLOCK_X, y = BLOCK_Y, col = *(int *)0x0056d598 - 1, row = *(int *)0x0056d594;   // (the game's loop is one column on)
@@ -16434,6 +16485,8 @@ static void cz_hd_job(int band, int me)
 	int r0 = 24 + band * CZ_BAND, r1 = min(24 + b->h, r0 + CZ_BAND);   // (picture rows)
 	if (r1 <= r0) return;
 	memset(b->hd + (r0 - 24) * W, 0, (size_t)(r1 - r0) * W * 4);
+	int mx = W / 6, my = b->h / 6, mw = cz_mid_n(W), mh = cz_mid_n(b->h);   // (the middle level's part)
+	if (b->mid) for (int r = max(r0 - 24 - my, 0); r < min(r1 - 24 - my, mh); r++) memset(b->hd2 + (size_t)2 * r * 2 * mw, 0, (size_t)mw * 2 * 2 * 4);
 	for (int i = 0; i < g_czJobN; i++) {
 		const cz_job *j = &g_czJobs[i];
 		int y0 = max(j->y, r0), y1 = min(j->y + j->h, r1);
@@ -16453,6 +16506,17 @@ static void cz_hd_job(int band, int me)
 			for (int c = c0; c < c1; c++) {
 				BYTE v = src[c];
 				if ((v || j->tile) && row[c] == v) o[c] = cz_avg(h0 + 2 * c, h1 + 2 * c);
+			}
+			int my0 = fy - 24 - my;
+			if (!b->mid || my0 < 0 || my0 >= mh) continue;
+			DWORD *m0 = b->hd2 + (size_t)2 * my0 * 2 * mw, *m1 = m0 + 2 * mw;   // and at full size for the middle level
+			c0 = max(c0, mx - j->x); c1 = min(c1, mx + mw - j->x);
+			for (int c = c0; c < c1; c++) {
+				BYTE v = src[c];
+				if (!(v || j->tile) || row[c] != v) continue;
+				int X = 2 * (j->x + c - mx);
+				m0[X] = h0[2 * c] | 0x1000000; m0[X + 1] = h0[2 * c + 1] | 0x1000000;
+				m1[X] = h1[2 * c] | 0x1000000; m1[X + 1] = h1[2 * c + 1] | 0x1000000;
 			}
 		}
 	}
@@ -16514,9 +16578,10 @@ static BOOL cz_draw(void)
 	int cam = MAP_FIRST_COL, camRow = *(int *)0x005651b8, firstX = MAP_FIRST_X, firstY = *(int *)0x00553244;
 	// At most one draw a 15 ms (the game's animations step every 16), except when the view moved or the screen
 	// changed: most panels, and the new season at a turn's end (36), get a single redraw.
-	static int lastCam = -1, lastRow = -1, lastScreen = -1; static LONG lastGen; static double lastT;
+	static int lastCam = -1, lastRow = -1, lastScreen = -1; static LONG lastGen; static double lastT; static BOOL lastMid;
 	double now = perf_now();
-	BOOL same = cam == lastCam && camRow == lastRow && g_czGen == lastGen && SCREEN_ID == lastScreen;
+	BOOL mid = g_czOut == CZ_MIDDLE;
+	BOOL same = cam == lastCam && camRow == lastRow && g_czGen == lastGen && SCREEN_ID == lastScreen && mid == lastMid;
 	if (same && now - lastT < 15) return TRUE;
 	cz_buf *b = g_czDraw;
 	// The normal view's middle on the field's middle: game x, y is at x + D, y + E here.
@@ -16539,7 +16604,7 @@ static BOOL cz_draw(void)
 		if (same || cz_screen(SCREEN_ID) < CZ_OVER || i == 10) return same;
 		Sleep(1);
 	}
-	lastCam = cam; lastRow = camRow; lastScreen = SCREEN_ID; lastGen = g_czGen; lastT = now;
+	lastCam = cam; lastRow = camRow; lastScreen = SCREEN_ID; lastGen = g_czGen; lastT = now; lastMid = mid;
 	// the game's data as it is; then what the last zoomed-out draw left (still the game's own underneath)
 	BYTE *data = (BYTE *)CZ_LO;
 	memcpy(snap, data, CZ_HI - CZ_LO);
@@ -16584,6 +16649,8 @@ static BOOL cz_draw(void)
 	InterlockedExchange((volatile LONG *)0x004d4764, 0);
 	double t2 = g_timing ? perf_now() : 0;
 	b->w = W; b->h = H;
+	if (mid && !b->hd2) b->hd2 = calloc((size_t)cz_mid_n(W) * cz_mid_n(H) * 4, 4);   // (the sizes never change; none: cz_span's own way)
+	b->mid = mid && b->hd2;
 	if (b->hd && g_hdTiles) cz_hd(b, pitch);
 	double t3 = g_timing ? perf_now() : 0;
 	if (check && frameSum != cz_sum(g_back->bits, (size_t)pitch * g_back->h)) logf_("county zoom: the draw changed the game's frame");
@@ -16592,8 +16659,10 @@ static BOOL cz_draw(void)
 	b->gen = g_czGen;
 	// (the presenter's picture is built again only when this one differs)
 	const cz_buf *lp = g_czLastPub;
-	b->changed = !lp || lp->gen != b->gen || lp->w != W;
+	b->changed = !lp || lp->gen != b->gen || lp->w != W || lp->mid != b->mid;
 	for (int y = 0; y < H && !b->changed; y++) b->changed = memcmp(b->pix + (CZ_M + 24 + y) * pitch + CZ_M, lp->pix + (CZ_M + 24 + y) * pitch + CZ_M, W) != 0;
+	static unsigned seq;
+	b->seq = b->changed ? ++seq : lp->seq;
 	g_czDraw = g_czPend; g_czPend = b;
 	g_czPendNew = TRUE;
 	if (g_timing) {
@@ -17780,9 +17849,11 @@ static BOOL g_fixEngage, g_chaseHookFailed;
 static void jam_check(int me);
 static BOOL mua_mine(int me);
 static BOOL mua_hold(int me);
+static BOOL hold_chase(int me);
 static void __cdecl h_chase(void)
 {
 	int me = FIG_CUR;
+	if (me > 0 && me < 0x51 && hold_chase(me)) return;   // told to hold (H): it stands
 	if (fix_on(g_fixEngage) && me > 0 && me < 0x51 && engage_chase(me)) return;   // walked back to its place
 	if (me > 0 && me < 0x51 && mua_hold(me)) return;   // MopUpArchers: an enemy in range, it stands and shoots
 	BYTE hadRoute = me > 0 && me < 0x51 ? FIG_B(me, 0x005545e4) : 1;   // (+0x164: it has a route)
@@ -21621,7 +21692,9 @@ static BOOL engage_line_held(int me)
 // out to an enemy and left his archers open). H on the battlefield holds your selected groups, or lets them go
 // again when all of them already hold. A held group fights only an enemy right beside it, as a line by an obstacle
 // does (engage_idle), and its archers don't step back (archer_idle). Any new order that moves the group (a new
-// destination) ends its hold. Only our EngageFix steps idle units out, so without it there is nothing to hold.
+// destination), or a charge, ends its hold. It holds through a fight too: the game sends a unit whose opponent fell
+// chasing (state 4 -> 8, FUN_004831d8) the nearest enemy on the whole field (FUN_00483e55), or one within 5 cells
+// after a fight (state 7). A held unit stands instead (hold_chase, pick_filter).
 static BOOL g_holdOn = TRUE;          // [Game] HoldOrder
 static BYTE g_hold[0x51];             // by group: held
 static short g_holdX[0x51], g_holdY[0x51];   // its destination when held
@@ -21641,7 +21714,7 @@ static BOOL hold_on(int g)
 	if (!g_hold[g]) return FALSE;
 	short x, y;
 	hold_dest(g, &x, &y);
-	if (x == g_holdX[g] && y == g_holdY[g]) return TRUE;
+	if (x == g_holdX[g] && y == g_holdY[g] && !group_hunting(g)) return TRUE;
 	g_hold[g] = 0;
 	if (g_blog && g_battleLog >= 1) blog("hold: group %d has a new order, its hold ends", g);
 	return FALSE;
@@ -21656,8 +21729,38 @@ static int hold_toggle(void)
 	for (int g = 1; g < 0x51; g++) if (sel[g]) {
 		g_hold[g] = (BYTE)!all;
 		hold_dest(g, &g_holdX[g], &g_holdY[g]);
+		if (!all && group_hunting(g)) *(BYTE *)(0x0056654a + g * 0x34) = 0;   // it was charging: no more
 	}
 	return !n ? 0 : all ? -n : n;
+}
+// Enemy e stands right beside me, and me can step to it (not up on a wall, or behind stakes or water).
+static BOOL hold_beside(int me, int e)
+{
+	BYTE *f = FIG(me), *t = FIG(e);
+	if (!t[0x2c] || t[0x2c] == f[0x2c] || t[0x31] == 2 || t[0x12] >= 7) return FALSE;
+	int x = FIG_S(me, 0x20), y = FIG_S(me, 0x22), ex = FIG_S(e, 0x20), ey = FIG_S(e, 0x22);
+	if (x < 0 || x > 79 || y < 0 || y > 79 || ex < 0 || ex > 79 || ey < 0 || ey > 79) return FALSE;
+	return cheb(x, y, ex, ey) <= 1 && dm_step_ok(y * 80 + x, ey * 80 + ex);
+}
+static int hold_enemy(int me)
+{
+	int t = FIG(me)[0x174];
+	if (t >= 1 && t <= 0x50 && hold_beside(me, t)) return t;
+	for (int e = 1; e < 0x51; e++) if (hold_beside(me, e)) return e;
+	return 0;
+}
+// From h_chase: a held unit chases nobody. With an enemy right beside it, that one is its target; else it stands.
+// TRUE: it stood, the game's chase step is skipped.
+static BOOL hold_chase(int me)
+{
+	BYTE *f = FIG(me);
+	if (!f[0x2c] || f[0x31] != 8 || f[0x12] >= 7 || !hold_on(FIG_S(me, 0x178))) return FALSE;
+	int e = f[0x16a] ? 0 : hold_enemy(me);   // (archers shoot)
+	engage_forget(me);
+	if (e) { f[0x174] = (BYTE)e; return FALSE; }
+	if (g_blog && g_battleLog >= 1) blog("hold fig %d at %d,%d: stands instead of chasing enemy %d", me, FIG_S(me, 0x20), FIG_S(me, 0x22), f[0x174]);
+	f[0x31] = 5; f[0x174] = 0; f[0x164] = 0;
+	return TRUE;
 }
 static BOOL hold_key(WPARAM vk, LPARAM lp)
 {
@@ -21713,6 +21816,7 @@ static void engage_idle(int me)
 		for (int k = 1; k < 0x51; k++) if (k != me && g_eTarget[k] == e && FIG(k)[0x2c] == f[0x2c]) n++;
 		if (n >= 2 && cheb(x, y, ex, ey) > 1 && t[0x31] != 4) continue;
 		if (cheb(x, y, ex, ey) > 1 && (held || !engage_odds_ok(me, e))) continue;   // holds its ground
+		if (ordered && !hold_beside(me, e)) continue;   // (beside it, but only to be reached by a way round)
 		g_dmMaxDepth = r + 1;
 		int d = dm_dist(e, me);
 		g_dmMaxDepth = 0x7fff;
@@ -21831,6 +21935,10 @@ static int pick_filter(void *from, int range, int me, int only, int r)
 	if (from == PICK_AFTER_FIGHT && fix_on(g_fixEngage) && me >= 1 && me <= 0x50 && FIG(me)[0x16a]) {
 		if ((BYTE)r && g_blog && g_battleLog >= 1) blog("stand fig %d (archer, side %d): shoots instead of chasing enemy %d", me, FIG(me)[0x2c], *(int *)0x0052eff4);
 		return 0;
+	}
+	if (from == PICK_AFTER_FIGHT && (BYTE)r && me >= 1 && me <= 0x50 && FIG(me)[0x12] < 7 && hold_on(FIG_S(me, 0x178))) {
+		if (g_blog && g_battleLog >= 1) blog("hold fig %d: stands after the fight instead of chasing enemy %d", me, *(int *)0x0052eff4);
+		return 0;   // (one right beside it was looked for before this call)
 	}
 	if (from == PICK_AFTER_FIGHT && (BYTE)r && fix_on(g_fixEngage) && me >= 1 && me <= 0x50 && FIG(me)[0x12] < 7) {
 		int e = *(int *)0x0052eff4;
@@ -26185,6 +26293,7 @@ static int co_county_px(int X, int Y, int sx, int cz)
 	if (cz >= 0 && cz < 4) {
 		int x = X, y = Y - 48;
 		if (!g_coCz[cz].ok || x < 0 || y < 0 || x >= g_coCz[cz].w || y >= g_coCz[cz].h) return 0;
+		x = cz_src3(x, g_coCz[cz].w) / 3; y = cz_src3(y, g_coCz[cz].h) / 3;   // (the middle level)
 		return g_coCz[cz].m[(size_t)y * g_coCz[cz].w + x];
 	}
 	if (cz != -1 || !g_coMaskS) return 0;
@@ -26225,12 +26334,13 @@ static void co_tint(int sx, int sw, int cz)
 		const BYTE *m = g_coCz[cz].m;
 		int w = g_coCz[cz].w, h = g_coCz[cz].h;
 		for (int Y = 48; Y < 48 + h && Y < 2 * yb; Y++) {
-			const BYTE *row = m + (size_t)(Y - 48) * w;
+			int my = cz_src3(Y - 48, h) / 3;   // (the middle level shows a part of it, larger)
+			const BYTE *row = m + (size_t)my * w;
 			DWORD *p = g_frame2x + (size_t)Y * W2;
 			for (int X = 0; X < xEnd && X < w; X++) {
-				int c = row[X];
+				int x = cz_src3(X, w) / 3, c = row[x];
 				if (!c || !col[c] || (X >= ap.left && X < ap.right && Y >= ap.top && Y < ap.bottom)) continue;
-				BOOL edge = (X > 0 && row[X - 1] != c) || (X + 1 < w && row[X + 1] != c) || (Y > 48 && row[X - w] != c) || (Y - 48 + 1 < h && Y + 1 < 2 * yb && row[X + w] != c);
+				BOOL edge = (x > 0 && row[x - 1] != c) || (x + 1 < w && row[x + 1] != c) || (my > 0 && row[x - w] != c) || (my + 1 < h && Y + 1 < 2 * yb && row[x + w] != c);
 				p[X] = co_blend(p[X], col[c], edge ? CO_EDGE : CO_TINT);
 			}
 		}

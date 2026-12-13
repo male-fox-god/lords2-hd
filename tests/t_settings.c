@@ -826,7 +826,7 @@ TEST(jen_econ_mods_go_in_and_out)
 	CHECK_EQ(*(DWORD *)0x00465257, 800); CHECK_EQ(*(DWORD *)0x004652b7, 1200);
 	menu_change(M_JEN_ICONS);                   // 3/5 and 4/5
 	CHECK_EQ(*(DWORD *)0x00465257, 1200); CHECK_EQ(*(DWORD *)0x004652b7, 1600);
-	{ char iv[96]; BOOL irs; menu_value(M_JEN_ICONS, iv, sizeof iv, &irs); CHECK(!strcmp(iv, "3/5 and 4/5 (2 men from 1200, 3 from 1600)")); }
+	{ char iv[96]; BOOL irs; menu_value(M_JEN_ICONS, iv, sizeof iv, &irs); CHECK(!strcmp(iv, "3/5 and 4/5 (1200 and 1600)")); }
 	menu_change(M_JEN_ICONS);                   // off: the game's own
 	CHECK_EQ(*(DWORD *)0x00465257, ICON_1); CHECK_EQ(*(DWORD *)0x004652b7, ICON_2);
 	menu_change(M_JEN_ICONS);                   // (back to 1/5 and 2/5)

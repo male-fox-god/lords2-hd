@@ -315,8 +315,8 @@ Bugs of the original game are fixed in single player, each with its own switch u
 - **Improved engagement** (`EngageFix`): idle soldiers and archers react to enemies close by, as
   described above
 - **Hold position** (`HoldOrder`): select troops and press **H**; they fight only an enemy right
-  beside them and their archers don't step back, until you give them a new order (H again lets them
-  go). For swordsmen guarding a castle's stairs
+  beside them, during and after a fight too, and their archers don't step back, until you give them a
+  new order (H again lets them go). For swordsmen guarding a castle's stairs
 - **Slow ground** (`PathCountersFix`): the game's own route search counts slow ground in the bottom
   third of the field too. Found by the open-lords2 project. With A* routes on, it no longer matters
 - **The computer's castles** (`CastleCapFix`): a computer lord no longer starts a castle in every
