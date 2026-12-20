@@ -4,11 +4,31 @@ An unofficial fan patch for the GOG and Steam versions of **Lords of the Realm I
 modern widescreen monitor, shows the game's art and videos at double detail, and fixes how battles
 play. You need your own copy of the game; the patch changes none of its files.
 
-Current version: **1.10.0** · [Download](https://github.com/skaldic/lords2-hd/releases/latest) ·
+Current version: **1.10.1** · [Download](https://github.com/skaldic/lords2-hd/releases/latest) ·
 [Watch what's new in 1.10.0](https://github.com/skaldic/lords2-hd/releases/download/v1.10.0/lords2hd-1.10.0.mp4) ·
 [Community Discord](https://discord.gg/uBzaMGjUR)
 
 ![The armoury, widened](https://github.com/skaldic/lords2-hd/releases/latest/download/armoury.jpg)
+
+## New in 1.10.1
+
+- **Battles:** one click ends the result scroll, and the battle report is written on the same, taller
+  scroll. Filled moat squares turn to **mud** right up to the water, in every season, and soldiers take
+  twice as long to cross them (single player; F9 → Movement, `MoatMud`). New mace icon and smoother
+  digits on the battle cards; no more spring flowers on rocks; the wrong water tile where three arms of
+  a moat meet is fixed.
+- **Sieges:** the computer's siege towers and ram wait until the moat is filled wide enough, and its men
+  fill along their way (single player, `EngineWait`, on by default).
+- **Hold position** (H) holds through a fight: a held unit no longer runs off when its opponent falls.
+- **Music:** each song starts from its beginning (sometimes it carried on from where the last one was).
+- **County map:** the middle zoom is sharp; County looks' Light no longer colours the whole county, and a
+  county looks ruined only when a third of its fields are wrecked. The number on a siege's tent shows
+  in the wide map's left columns too.
+- **Enemy army reports** (F10 → Alerts, off by default; single player): right-click another lord's army
+  in one of your counties to see what your peasants counted, more the longer it stays.
+- **Version:** the main menu and F10's title show the patch's version.
+- **Multiplayer:** when the games go out of sync, the joining player's log lists the values that differed,
+  so reports can say what drifted. 1.10.0 and 1.10.1 players can play together, with the original rules.
 
 ## New in 1.10.0
 
@@ -405,6 +425,8 @@ game's own multiplayer desyncs. Every player needs the same `dplayx.dll`.
   If any player doesn't have this same version of the patch, everyone plays Classic. A Modern
   order given while the battle is paused goes out when it runs again. In Classic, clicks
   give no orders while it's paused, as in the original game.
+- **1.10.0 and 1.10.1 players can play together**, but then everyone plays the original rules with
+  Classic battle controls and no mods. For the fixes, Modern and mods, every player needs 1.10.1.
 - **1.9.0 and 1.10.0 players can play together**, but then everyone plays the original rules with
   Classic battle controls and no mods. For the fixes, Modern and mods, every player needs 1.10.0. 1.10.0's
   other new rules (hold position, Retreat in the middle of a battle, the alerts' pause) stay off in
@@ -486,7 +508,7 @@ read from mods yet.
 
 ## Install
 
-Download `Lords2-HD-1.10.0-setup.exe` from the [releases page](https://github.com/skaldic/lords2-hd/releases)
+Download `Lords2-HD-1.10.1-setup.exe` from the [releases page](https://github.com/skaldic/lords2-hd/releases)
 and run it with the game closed. It finds the GOG or Steam game by itself (or asks for the folder
 holding `Lords2.exe`), adds the patch, and leaves the game's own files alone. Uninstall it from
 Windows' Apps list. Windows may warn that the publisher is unknown: the installer is not code-signed.
@@ -503,7 +525,7 @@ From 1.8.0 on, a new version also adds its new settings to your `lords2hd.ini` t
 starts, and changes nothing else in it. `lords2hd.log` lists what it added. For the defaults again,
 delete `lords2hd.ini` with the game closed; the game writes a new one at the next start.
 
-Rather unzip by hand? `Lords2-HD-1.10.0.zip` holds the same files: unzip it into the game's folder,
+Rather unzip by hand? `Lords2-HD-1.10.1.zip` holds the same files: unzip it into the game's folder,
 replacing the old files. Up to 1.7.0 the zip has a `lords2hd.ini` too, which replaces your settings:
 leave that file out to keep them. From 1.8.0 on, the zip has none, so unzipping keeps your settings.
 
