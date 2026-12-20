@@ -9,16 +9,22 @@ Current version: **1.10.1** · [Download](https://github.com/skaldic/lords2-hd/r
 [Version history](CHANGELOG.md) ·
 [Community Discord](https://discord.gg/uBzaMGjUR)
 
-![The armoury, widened](https://github.com/skaldic/lords2-hd/releases/latest/download/armoury.jpg)
+![The Town Center in spring, summer, autumn and winter](https://github.com/skaldic/lords2-hd/releases/latest/download/seasons.jpg)
 
 ## Screenshots
 
-| | |
-|---|---|
-| ![A battle with the army bar and the strength gauge](https://github.com/skaldic/lords2-hd/releases/latest/download/battle.jpg) | ![The same battlefield in spring, summer, autumn and winter](https://github.com/skaldic/lords2-hd/releases/latest/download/battleseasons.jpg) |
-| ![The county map, and zoomed out with the mouse wheel](https://github.com/skaldic/lords2-hd/releases/latest/download/countyzoom.jpg) | ![The Town Center in spring, summer, autumn and winter](https://github.com/skaldic/lords2-hd/releases/latest/download/seasons.jpg) |
-| ![Castle builder](https://github.com/skaldic/lords2-hd/releases/latest/download/castle.jpg) | ![The town](https://github.com/skaldic/lords2-hd/releases/latest/download/town.jpg) |
-| ![F9 → Controls, with the Modern battle controls on](https://github.com/skaldic/lords2-hd/releases/latest/download/controls.jpg) | ![F9 → Battles, with Enemy tactics](https://github.com/skaldic/lords2-hd/releases/latest/download/tactics.jpg) |
+<p>
+<img src="https://github.com/skaldic/lords2-hd/releases/latest/download/battleseasons.jpg" alt="The same battlefield in spring, summer, autumn and winter" title="The same battlefield in spring, summer, autumn and winter" width="49%">
+<img src="https://github.com/skaldic/lords2-hd/releases/latest/download/county-spring.jpg" alt="The county map in spring" title="The county map in spring" width="49%">
+<img src="https://github.com/skaldic/lords2-hd/releases/latest/download/county-autumn.jpg" alt="The county map in autumn" title="The county map in autumn" width="49%">
+<img src="https://github.com/skaldic/lords2-hd/releases/latest/download/county-winter.jpg" alt="The county map in winter, with pillaged counties" title="The county map in winter, with pillaged counties" width="49%">
+<img src="https://github.com/skaldic/lords2-hd/releases/latest/download/county-middle.jpg" alt="The county map at the middle zoom" title="The county map at the middle zoom" width="49%">
+<img src="https://github.com/skaldic/lords2-hd/releases/latest/download/siege-mud.jpg" alt="A siege: filled moat squares turn to mud" title="A siege: filled moat squares turn to mud" width="49%">
+<img src="https://github.com/skaldic/lords2-hd/releases/latest/download/siege.jpg" alt="A siege of a stone castle" title="A siege of a stone castle" width="49%">
+<img src="https://github.com/skaldic/lords2-hd/releases/latest/download/battle-report.jpg" alt="The battle report on the result scroll" title="The battle report on the result scroll" width="49%">
+<img src="https://github.com/skaldic/lords2-hd/releases/latest/download/army-report.jpg" alt="Your peasants report an enemy army" title="Your peasants report an enemy army" width="49%">
+<img src="https://github.com/skaldic/lords2-hd/releases/latest/download/castle.jpg" alt="Castle builder" title="Castle builder" width="49%">
+</p>
 
 The screenshots are hosted on the release: this repository holds no game art.
 
